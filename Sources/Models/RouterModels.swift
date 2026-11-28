@@ -71,11 +71,21 @@ enum SaudiCarrierGroup: String, CaseIterable, Codable {
     }
 }
 
+struct ServiceCatalogItem: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let shortSubtitle: String
+    let description: String
+    let iconName: String
+    let gradientColors: [String]
+}
+
 struct RouterProfile: Identifiable, Codable {
     var id = UUID()
     var name: String
     var model: String
     var brand: RouterBrand
+    var imageURL: String
     var ipAddress: String
     var username: String
     var password: String
@@ -123,12 +133,15 @@ class AppState: ObservableObject {
     @Published var selectedTheme: ThemeAccent = ThemeAccent.allThemes[0] {
         didSet { UserDefaults.standard.set(selectedTheme.id, forKey: "noir_theme_id") }
     }
-    @Published var appearanceMode: AppearanceMode = .dark {
+    // الافتراضي: الخلفية بيضاء والكلام أسود (Light Mode)
+    @Published var appearanceMode: AppearanceMode = .light {
         didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: "noir_appearance") }
     }
     @Published var selectedTab: Int = 0
     @Published var watchdog5GEnabled: Bool = true
     @Published var lockedPCI: String = ""
+    @Published var routerConnectionStatus: String = "جاري البحث عن الراوتر..."
+    @Published var isRouterLiveConnected: Bool = false
     
     @Published var previousBands: [String] = []
     @Published var showBandChangedGlow: Bool = false
@@ -144,6 +157,66 @@ class AppState: ObservableObject {
         ConnectedDevice(name: "PlayStation 5", ip: "192.168.8.102", mac: "BC:30:5B:99:11:20", consumedGB: 88.4),
         ConnectedDevice(name: "Smart TV", ip: "192.168.8.103", mac: "D0:03:DF:77:21:88", consumedGB: 39.5),
         ConnectedDevice(name: "Windows PC", ip: "192.168.8.104", mac: "3C:52:82:40:19:AA", consumedGB: 14.6)
+    ]
+    
+    // قائمة الخدمات الكاملة بصفحات تعريفية وأيقونات مصغرة
+    let allServicesCatalog: [ServiceCatalogItem] = [
+        ServiceCatalogItem(
+            id: "towers",
+            title: "الأبراج القريبة مني",
+            shortSubtitle: "خريطة الأبراج، الازدحام، وكاميرا AR",
+            description: "تتيح لك هذه الخدمة استعراض جميع أبراج الاتصالات القريبة من موقعك لشركات STC وموبايلي وزين والتابعين لها (ياقوت، جوّي، سلام)، مع قياس نسبة الازدحام وتوجيه انتينا الميمو بالكاميرا والبوصلة بدقة.",
+            iconName: "dot.radiowaves.left.and.right",
+            gradientColors: ["#3B82F6", "#93C5FD"]
+        ),
+        ServiceCatalogItem(
+            id: "bands",
+            title: "تغيير ودمج الترددات",
+            shortSubtitle: "فحص أفضل تردد ودمج 5G + 4G",
+            description: "فحص شامل ومستقر لجميع ترددات الجيل الخامس والرابع المتاحة في منطقتك، مع إمكانية دمج الترددات الأسرع وتثبيتها بأمان مع حفظ التردد السابق للرجوع السريع.",
+            iconName: "waveform.path.ecg",
+            gradientColors: ["#10B981", "#6EE7B7"]
+        ),
+        ServiceCatalogItem(
+            id: "compass",
+            title: "بوصلة توجيه الانتينا",
+            shortSubtitle: "قراءات SINR و RSRP حية مع صوت",
+            description: "أداة متخصصة لضبط وزنية صحن وأنتينا الميمو فوق السطح من خلال قراءات صفاوة الإشارة اللحظية ومنبّه صوتي يتسارع كلما تحسنت جودة الإشارة.",
+            iconName: "safari.fill",
+            gradientColors: ["#8B5CF6", "#C4B5FD"]
+        ),
+        ServiceCatalogItem(
+            id: "speedtest",
+            title: "فحص السرعة المباشر",
+            shortSubtitle: "FAST & Speedtest داخل التطبيق",
+            description: "قياس سرعة التحميل والرفع وزمن الاستجابة (Ping) مباشرة عبر محركي FAST من Netflix و Speedtest من Ookla لمقارنة أداء الترددات.",
+            iconName: "speedometer",
+            gradientColors: ["#F97316", "#FDBA74"]
+        ),
+        ServiceCatalogItem(
+            id: "devices",
+            title: "الأجهزة المتصلة",
+            shortSubtitle: "عرض المتصلين وحظر المتطفلين",
+            description: "مراقبة جميع الأجهزة المتصلة بالراوتر حالياً، معرفة استهلاك كل جهاز بالجيجابايت، وإمكانية حظر أي جهاز غير مصرح له بضغطة زر.",
+            iconName: "person.2.badge.gearshape.fill",
+            gradientColors: ["#06B6D4", "#67E8F9"]
+        ),
+        ServiceCatalogItem(
+            id: "settings",
+            title: "إعدادات الراوتر الكاملة",
+            shortSubtitle: "الواي فاي، APN، قفل PCI، و DNS",
+            description: "التحكم الكامل في اسم شبكة الواي فاي وكلمة المرور، وضع الشبكة (5G Only)، قفل رقم السيكتور PCI، وإعادة تشغيل الراوتر عن بُعد.",
+            iconName: "gearshape.2.fill",
+            gradientColors: ["#6366F1", "#A5B4FC"]
+        )
+    ]
+    
+    @Published var favoriteServiceIDs: [String] = ["towers", "bands", "compass", "speedtest"] {
+        didSet { UserDefaults.standard.set(favoriteServiceIDs, forKey: "noir_fav_services") }
+    }
+    
+    @Published var serviceUsageCount: [String: Int] = [
+        "bands": 28, "compass": 24, "towers": 19, "speedtest": 15, "devices": 12, "settings": 8
     ]
     
     var activeRouter: RouterProfile {
@@ -164,10 +237,6 @@ class AppState: ObservableObject {
         signal.carrierInfo.group.brandColor
     }
     
-    @Published var serviceUsageCount: [String: Int] = [
-        "bands": 28, "compass": 24, "towers": 19, "speedtest": 15, "devices": 12, "wifi": 8
-    ]
-    
     init() {
         if let savedThemeId = UserDefaults.standard.string(forKey: "noir_theme_id"),
            let found = ThemeAccent.allThemes.first(where: { $0.id == savedThemeId }) {
@@ -176,6 +245,9 @@ class AppState: ObservableObject {
         if let savedMode = UserDefaults.standard.string(forKey: "noir_appearance"),
            let mode = AppearanceMode(rawValue: savedMode) {
             self.appearanceMode = mode
+        }
+        if let savedFavs = UserDefaults.standard.stringArray(forKey: "noir_fav_services") {
+            self.favoriteServiceIDs = savedFavs
         }
         if let data = UserDefaults.standard.data(forKey: "noir_saved_routers"),
            let decoded = try? JSONDecoder().decode([RouterProfile].self, from: data),
@@ -192,17 +264,30 @@ class AppState: ObservableObject {
         }
     }
     
-    // قائمة راوترات متنوعة من مختلف الشركات في السوق (ليست محصورة على موديل واحد)
+    func isFavorite(_ serviceID: String) -> Bool {
+        favoriteServiceIDs.contains(serviceID)
+    }
+    
+    func toggleFavorite(_ serviceID: String) {
+        if let idx = favoriteServiceIDs.firstIndex(of: serviceID) {
+            favoriteServiceIDs.remove(at: idx)
+        } else {
+            favoriteServiceIDs.append(serviceID)
+        }
+    }
+    
+    // صور حقيقية للراوترات من الإنترنت
     static let defaultRouters: [RouterProfile] = [
         RouterProfile(
             name: "الراوتر المتصل (تلقائي)",
-            model: "Universal 5G/4G Router",
+            model: "5G CPE Pro / Ultra",
             brand: .autoDetect,
+            imageURL: "https://consumer.huawei.com/content/dam/huawei-cbg-site/common/mkt/pdp/routers/5g-cpe-pro-2/img/pic-5g-cpe-pro-2.png",
             ipAddress: "192.168.8.1",
             username: "admin",
             password: "",
             hasFactoryMIMO: false,
-            factoryPortNote: "يكتشف نوع الراوتر وبروتوكوله تلقائياً عند الاتصال",
+            factoryPortNote: "وضع المصنع (بدون انتينا خارجية حالياً — يقبل التعديل)",
             isModified: false,
             consumedGB: 142.8,
             quotaGB: 500.0,
@@ -210,9 +295,10 @@ class AppState: ObservableObject {
             isConnected: true
         ),
         RouterProfile(
-            name: "ZTE 5G CPE",
+            name: "ZTE 5G CPE MC888",
             model: "ZTE MC888 / MC801A",
             brand: .zte,
+            imageURL: "https://www.ztedevices.com/content/dam/zte-devices/global/products/smart-home/zte-5g-cpe-mc888/mc888-kv.png",
             ipAddress: "192.168.0.1",
             username: "admin",
             password: "",
@@ -227,6 +313,7 @@ class AppState: ObservableObject {
             name: "Nokia FastMile 5G",
             model: "Nokia 5G Gateway 3.2",
             brand: .nokia,
+            imageURL: "https://www.nokia.com/sites/default/files/styles/scale_720_no_crop/public/2021-02/nokia-fastmile-5g-gateway-3-front.png",
             ipAddress: "192.168.1.1",
             username: "admin",
             password: "",
@@ -235,20 +322,6 @@ class AppState: ObservableObject {
             consumedGB: 51.0,
             quotaGB: 300.0,
             connectedDevicesCount: 3,
-            isConnected: false
-        ),
-        RouterProfile(
-            name: "Brovi / Huawei 5G",
-            model: "5G CPE Series",
-            brand: .huawei,
-            ipAddress: "192.168.8.1",
-            username: "admin",
-            password: "",
-            hasFactoryMIMO: false,
-            factoryPortNote: "وضع المصنع (بدون انتينا خارجية حالياً — يقبل التعديل)",
-            consumedGB: 89.5,
-            quotaGB: 500.0,
-            connectedDevicesCount: 6,
             isConnected: false
         )
     ]
