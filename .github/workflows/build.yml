@@ -12,6 +12,35 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Generate App Icon Asset
+        run: |
+          mkdir -p Assets.xcassets/AppIcon.appiconset
+          python3 -c '
+          from PIL import Image, ImageDraw
+          img = Image.new("RGB", (1024, 1024), color=(10, 14, 24))
+          d = ImageDraw.Draw(img)
+          for r, w in [(400, 18), (280, 14), (160, 12)]:
+              d.ellipse((512-r, 512-r, 512+r, 512+r), outline=(0, 210, 255), width=w)
+          d.polygon([(512, 180), (450, 560), (512, 490), (574, 560)], fill=(0, 210, 255))
+          img.save("Assets.xcassets/AppIcon.appiconset/icon.png")
+          '
+          cat << 'EOF' > Assets.xcassets/AppIcon.appiconset/Contents.json
+          {
+            "images" : [
+              {
+                "filename" : "icon.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
