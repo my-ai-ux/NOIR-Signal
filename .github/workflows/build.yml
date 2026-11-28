@@ -1,16 +1,12 @@
 name: Build NOIR Signal IPA
 
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
+on: [push]
 
 jobs:
   build:
     runs-on: macos-15
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Generate App Icon Asset
         run: |
@@ -65,13 +61,12 @@ jobs:
           }
           EOF
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen & Generate Project
+        run: |
+          brew install xcodegen
+          xcodegen generate
 
-      - name: Generate Xcode Project
-        run: xcodegen generate
-
-      - name: Build Unsigned Archive
+      - name: Build Unsigned IPA
         run: |
           xcodebuild -project NOIRSignal.xcodeproj \
             -scheme NOIRSignal \
@@ -82,14 +77,11 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             archive
-
-      - name: Package IPA for ESign
-        run: |
           mkdir -p Payload
           cp -r build/NOIRSignal.xcarchive/Products/Applications/*.app Payload/
           zip -r NOIRSignal.ipa Payload
 
-      - name: Upload IPA Artifact
+      - name: Upload NOIRSignal.ipa
         uses: actions/upload-artifact@v4
         with:
           name: NOIRSignal-IPA
