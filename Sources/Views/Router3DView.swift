@@ -9,10 +9,9 @@ struct Router3DInspectorView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    // عارض صورة الراوتر الحقيقية من الإنترنت مع تدوير 3D تفاعلي 360°
                     ZStack(alignment: .bottomTrailing) {
                         Interactive3DRouterImageView(
-                            imageURL: router.imageURL,
+                            imageURL: router.resolvedImageURL,
                             isModified: router.isModified || router.hasFactoryMIMO,
                             portCount: (router.modType == .mimo4x4) ? 4 : 2,
                             accent: appState.selectedTheme.color
@@ -114,7 +113,6 @@ struct Router3DInspectorView: View {
     }
 }
 
-// عارض صور الراوتر الحقيقية من الإنترنت مع تحريك ثلاثي الأبعاد تفاعلي (3D Gyro/Drag)
 struct Interactive3DRouterImageView: View {
     let imageURL: String
     let isModified: Bool
@@ -127,7 +125,6 @@ struct Interactive3DRouterImageView: View {
     
     var body: some View {
         ZStack {
-            // ظل أرضي ثلاثي الأبعاد تحت الراوتر
             Ellipse()
                 .fill(accent.opacity(0.18))
                 .frame(width: 150, height: 26)
@@ -154,7 +151,6 @@ struct Interactive3DRouterImageView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                // إظهار منافذ الانتينا الذهبية عند التعديل
                 if isModified {
                     HStack(spacing: 10) {
                         ForEach(0..<portCount, id: \.self) { idx in
