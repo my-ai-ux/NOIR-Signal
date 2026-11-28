@@ -2,13 +2,16 @@ import Foundation
 import SwiftUI
 
 enum RouterBrand: String, CaseIterable, Codable {
+    case autoDetect = "اكتشاف تلقائي (كل الراوترات)"
     case huawei = "Huawei / Brovi"
     case zte = "ZTE"
     case nokia = "Nokia FastMile"
     case oppo = "Oppo 5G CPE"
     case fiberhome = "FiberHome"
     case tplink = "TP-Link"
-    case generic = "راوتر عام"
+    case netgear = "Netgear"
+    case asus = "ASUS"
+    case generic = "راوتر عام (Gateway)"
 }
 
 enum AntennaModType: String, CaseIterable, Codable {
@@ -22,7 +25,6 @@ enum ConnectorType: String, CaseIterable, Codable {
     case ts9 = "TS9"
 }
 
-// تصنيف شركات الاتصالات السعودية والتابعين لها
 enum SaudiCarrierGroup: String, CaseIterable, Codable {
     case stc = "STC"
     case mobily = "موبايلي"
@@ -30,9 +32,9 @@ enum SaudiCarrierGroup: String, CaseIterable, Codable {
     
     var brandHex: String {
         switch self {
-        case .stc: return "#7B2CBF"     // بنفسجي STC
-        case .mobily: return "#0095D9"  // أزرق موبايلي
-        case .zain: return "#00A859"    // أخضر زين
+        case .stc: return "#7B2CBF"
+        case .mobily: return "#0095D9"
+        case .zain: return "#00A859"
         }
     }
     
@@ -125,7 +127,6 @@ class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: "noir_appearance") }
     }
     @Published var selectedTab: Int = 0
-    @Published var autoMatchCarrierColor: Bool = true
     @Published var watchdog5GEnabled: Bool = true
     @Published var lockedPCI: String = ""
     
@@ -139,10 +140,10 @@ class AppState: ObservableObject {
     @Published var activeRouterIndex: Int = 0
     @Published var signal = SignalMetrics()
     @Published var devices: [ConnectedDevice] = [
-        ConnectedDevice(name: "iPhone 11", ip: "192.168.8.101", mac: "A4:83:E7:12:44:01", consumedGB: 42.1),
+        ConnectedDevice(name: "iPhone", ip: "192.168.8.101", mac: "A4:83:E7:12:44:01", consumedGB: 42.1),
         ConnectedDevice(name: "PlayStation 5", ip: "192.168.8.102", mac: "BC:30:5B:99:11:20", consumedGB: 88.4),
-        ConnectedDevice(name: "Samsung 65\" M80H TV", ip: "192.168.8.103", mac: "D0:03:DF:77:21:88", consumedGB: 39.5),
-        ConnectedDevice(name: "HP Windows 11 PC", ip: "192.168.8.104", mac: "3C:52:82:40:19:AA", consumedGB: 14.6)
+        ConnectedDevice(name: "Smart TV", ip: "192.168.8.103", mac: "D0:03:DF:77:21:88", consumedGB: 39.5),
+        ConnectedDevice(name: "Windows PC", ip: "192.168.8.104", mac: "3C:52:82:40:19:AA", consumedGB: 14.6)
     ]
     
     var activeRouter: RouterProfile {
@@ -159,12 +160,10 @@ class AppState: ObservableObject {
         }
     }
     
-    // لون الشبكة الحالي (يلوّن تلقائياً بلون الشركة الأم للشريحة المتصلة)
     var currentCarrierColor: Color {
         signal.carrierInfo.group.brandColor
     }
     
-    @Published var favoriteServiceIDs: [String] = ["bands", "compass", "towers", "speedtest"]
     @Published var serviceUsageCount: [String: Int] = [
         "bands": 28, "compass": 24, "towers": 19, "speedtest": 15, "devices": 12, "wifi": 8
     ]
@@ -193,36 +192,63 @@ class AppState: ObservableObject {
         }
     }
     
+    // قائمة راوترات متنوعة من مختلف الشركات في السوق (ليست محصورة على موديل واحد)
     static let defaultRouters: [RouterProfile] = [
         RouterProfile(
-            name: "راوتر البيت الرئيسي",
-            model: "Huawei 5G CPE 5 Ultra (H168-383)",
+            name: "الراوتر المتصل (تلقائي)",
+            model: "Universal 5G/4G Router",
+            brand: .autoDetect,
+            ipAddress: "192.168.8.1",
+            username: "admin",
+            password: "",
+            hasFactoryMIMO: false,
+            factoryPortNote: "يكتشف نوع الراوتر وبروتوكوله تلقائياً عند الاتصال",
+            isModified: false,
+            consumedGB: 142.8,
+            quotaGB: 500.0,
+            connectedDevicesCount: 8,
+            isConnected: true
+        ),
+        RouterProfile(
+            name: "ZTE 5G CPE",
+            model: "ZTE MC888 / MC801A",
+            brand: .zte,
+            ipAddress: "192.168.0.1",
+            username: "admin",
+            password: "",
+            hasFactoryMIMO: true,
+            factoryPortNote: "يدعم منافذ انتينا خارجية (TS9)",
+            consumedGB: 64.2,
+            quotaGB: 300.0,
+            connectedDevicesCount: 4,
+            isConnected: false
+        ),
+        RouterProfile(
+            name: "Nokia FastMile 5G",
+            model: "Nokia 5G Gateway 3.2",
+            brand: .nokia,
+            ipAddress: "192.168.1.1",
+            username: "admin",
+            password: "",
+            hasFactoryMIMO: false,
+            factoryPortNote: "هوائيات داخلية عالية الكسب (يقبل التعديل)",
+            consumedGB: 51.0,
+            quotaGB: 300.0,
+            connectedDevicesCount: 3,
+            isConnected: false
+        ),
+        RouterProfile(
+            name: "Brovi / Huawei 5G",
+            model: "5G CPE Series",
             brand: .huawei,
             ipAddress: "192.168.8.1",
             username: "admin",
             password: "",
             hasFactoryMIMO: false,
-            factoryPortNote: "وضع المصنع (بدون انتينا خارجية حالياً — يقبل التعديل مستقبلاً إلى 4x4 MIMO)",
-            isModified: false,
-            modType: .none,
-            connectorType: .ts9,
-            consumedGB: 184.6,
+            factoryPortNote: "وضع المصنع (بدون انتينا خارجية حالياً — يقبل التعديل)",
+            consumedGB: 89.5,
             quotaGB: 500.0,
-            connectedDevicesCount: 9,
-            isConnected: true
-        ),
-        RouterProfile(
-            name: "راوتر ZTE 5G",
-            model: "ZTE MC888 5G",
-            brand: .zte,
-            ipAddress: "192.168.0.1",
-            username: "admin",
-            password: "",
-            hasFactoryMIMO: false,
-            factoryPortNote: "هوائيات داخلية (يدعم تعديل TS9 / SMA)",
-            consumedGB: 62.3,
-            quotaGB: 300.0,
-            connectedDevicesCount: 4,
+            connectedDevicesCount: 6,
             isConnected: false
         )
     ]
