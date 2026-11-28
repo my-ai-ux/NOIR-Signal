@@ -5,17 +5,7 @@ struct MainTabView: View {
     
     var body: some View {
         ZStack(alignment: .bottom) {
-            // خلفية زجاجية خفيفة تعطي عمق للبطاقات الزجاجية في كامل التطبيق
-            LinearGradient(
-                colors: [
-                    appState.selectedTheme.color.opacity(0.08),
-                    Color(.systemBackground),
-                    appState.selectedTheme.color.opacity(0.05)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+            Color.white.ignoresSafeArea()
             
             Group {
                 switch appState.selectedTab {
@@ -31,36 +21,18 @@ struct MainTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             
-            // القائمة السفلية بالنظام الزجاجي (Liquid Glass Floating Dock)
-            LiquidGlassBottomDock(selectedTab: $appState.selectedTab, accent: appState.selectedTheme.color)
+            // القائمة السفلية بالنظام الزجاجي الأصلي Apple Liquid Glass (iOS 26/27)
+            AppleLiquidGlassTabBar(selectedTab: $appState.selectedTab)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 8)
-            
-            if appState.showBandChangedGlow {
-                BandChangedEdgeOverlay(
-                    previousBands: appState.previousBands,
-                    currentBands: appState.signal.activeBands,
-                    onRevert: {
-                        appState.revertToPreviousBands()
-                    },
-                    onDismiss: {
-                        withAnimation(.easeOut) {
-                            appState.showBandChangedGlow = false
-                        }
-                    }
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                .zIndex(99)
-            }
         }
         .ignoresSafeArea(.keyboard)
     }
 }
 
-struct LiquidGlassBottomDock: View {
+struct AppleLiquidGlassTabBar: View {
     @Binding var selectedTab: Int
-    let accent: Color
-    @Namespace private var glassSelection
+    @Namespace private var glassNamespace
     
     let tabs: [(icon: String, title: String)] = [
         ("house.fill", "الرئيسية"),
@@ -70,22 +42,65 @@ struct LiquidGlassBottomDock: View {
     ]
     
     var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 4) {
+                    ForEach(0..<tabs.count, id: \.self) { index in
+                        let isSelected = selectedTab == index
+                        Button {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
+                                selectedTab = index
+                            }
+                        } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: tabs[index].icon)
+                                    .font(.system(size: 18, weight: .semibold))
+                                Text(tabs[index].title)
+                                    .font(.system(size: 11, weight: .bold))
+                            }
+                            .foregroundStyle(isSelected ? Color.black : Color.black.opacity(0.55))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(Color.black.opacity(0.06))
+                                        .glassEffect(.regular.interactive(), in: Capsule())
+                                        .glassEffectID("activeTab", in: glassNamespace)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(6)
+                .glassEffect(.regular.interactive(), in: Capsule())
+            }
+        } else {
+            fallbackGlassBar
+        }
+        #else
+        fallbackGlassBar
+        #endif
+    }
+    
+    private var fallbackGlassBar: some View {
         HStack(spacing: 4) {
             ForEach(0..<tabs.count, id: \.self) { index in
                 let isSelected = selectedTab == index
                 Button {
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.74)) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
                         selectedTab = index
                     }
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: tabs[index].icon)
                             .font(.system(size: 18, weight: .semibold))
-                            .scaleEffect(isSelected ? 1.08 : 1.0)
                         Text(tabs[index].title)
                             .font(.system(size: 11, weight: .bold))
                     }
-                    .foregroundStyle(isSelected ? accent : .primary.opacity(0.65))
+                    .foregroundStyle(isSelected ? Color.black : Color.black.opacity(0.5))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .background {
@@ -94,27 +109,17 @@ struct LiquidGlassBottomDock: View {
                                 .fill(.thinMaterial)
                                 .overlay(
                                     Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [.white.opacity(0.8), accent.opacity(0.16), .white.opacity(0.25)],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                )
-                                .overlay(
-                                    Capsule()
                                         .stroke(
                                             LinearGradient(
-                                                colors: [.white, .white.opacity(0.25), accent.opacity(0.5)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
+                                                colors: [.white, .black.opacity(0.1), .white.opacity(0.6)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
                                             ),
                                             lineWidth: 1.2
                                         )
                                 )
-                                .shadow(color: accent.opacity(0.22), radius: 8, y: 3)
-                                .matchedGeometryEffect(id: "glassPill", in: glassSelection)
+                                .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+                                .matchedGeometryEffect(id: "fallbackPill", in: glassNamespace)
                         }
                     }
                 }
@@ -122,123 +127,38 @@ struct LiquidGlassBottomDock: View {
             }
         }
         .padding(6)
-        .background {
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.white.opacity(0.5), .white.opacity(0.08), .white.opacity(0.25)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                )
-        }
+        .background(.ultraThinMaterial, in: Capsule())
         .overlay(
             Capsule()
                 .stroke(
                     LinearGradient(
-                        colors: [.white.opacity(0.95), .black.opacity(0.08), .white.opacity(0.65)],
+                        colors: [.white, .black.opacity(0.12), .white.opacity(0.8)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 1.4
+                    lineWidth: 1.3
                 )
         )
-        .shadow(color: .black.opacity(0.15), radius: 20, x: 0, y: 10)
+        .shadow(color: .black.opacity(0.12), radius: 18, x: 0, y: 8)
     }
 }
 
 struct SettingsPlaceholderView: View {
-    @EnvironmentObject var appState: AppState
-    
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Image(systemName: "gearshape.2.fill")
-                    .font(.system(size: 54))
-                    .foregroundStyle(appState.selectedTheme.color)
-                Text("الإعدادات")
-                    .font(.title2.bold())
-                Text("قريباً — ستتوفر هنا إعدادات الحساب والتنبيهات المتقدمة.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle("الإعدادات")
+        VStack(spacing: 14) {
+            Image(systemName: "gearshape.2.fill")
+                .font(.system(size: 52))
+                .foregroundStyle(.black)
+            Text("الإعدادات")
+                .font(.title2.bold())
+                .foregroundStyle(.black)
+            Text("سيتم إضافة إعدادات الحساب والتنبيهات المتقدمة هنا.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
         }
-    }
-}
-
-struct BandChangedEdgeOverlay: View {
-    let previousBands: [String]
-    let currentBands: [String]
-    let onRevert: () -> Void
-    let onDismiss: () -> Void
-    
-    var body: some View {
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 44, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            Color(hex: "#00A8FF"),
-                            Color(hex: "#00E1FF"),
-                            Color(hex: "#0077FF"),
-                            Color(hex: "#00A8FF")
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 6
-                )
-                .shadow(color: Color(hex: "#00A8FF").opacity(0.85), radius: 14)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-            
-            HStack(spacing: 10) {
-                Circle()
-                    .fill(Color(hex: "#00A8FF"))
-                    .frame(width: 9, height: 9)
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("التردد السابق: \(previousBands.joined(separator: " + "))")
-                        .font(.caption.bold())
-                        .foregroundStyle(.primary)
-                    Text("التردد الحالي: \(currentBands.joined(separator: " + "))")
-                        .font(.caption2)
-                        .foregroundStyle(Color(hex: "#00A8FF"))
-                }
-                
-                Spacer(minLength: 6)
-                
-                Button("تراجع", action: onRevert)
-                    .font(.caption.bold())
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(hex: "#00A8FF").opacity(0.2))
-                    .foregroundStyle(Color(hex: "#00A8FF"))
-                    .clipShape(Capsule())
-                
-                Button(action: onDismiss) {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(Color(hex: "#00A8FF").opacity(0.75), lineWidth: 1.5)
-            )
-            .shadow(color: Color(hex: "#00A8FF").opacity(0.35), radius: 12, y: 4)
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.white)
     }
 }
