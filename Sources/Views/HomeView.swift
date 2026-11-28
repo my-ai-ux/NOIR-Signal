@@ -6,17 +6,22 @@ struct HomeView: View {
     @State private var inspectRouterIndex: Int?
     @State private var showThemeSheet = false
     @State private var showAddRouterSheet = false
+    @State private var selectedFavoriteService: ServiceCatalogItem?
     
     let liveTimer = Timer.publish(every: 3.0, on: .main, in: .common).autoconnect()
+    
+    var favoriteItems: [ServiceCatalogItem] {
+        appState.allServicesCatalog.filter { appState.favoriteServiceIDs.contains($0.id) }
+    }
     
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    // 1. بطاقة الاستهلاك العلوي أول شيء في الصفحة + لون الشبكة والتابع
+                    // 1. بطاقة الاستهلاك العلوي أول شيء + اسم الراوتر تحته بخط صغير + خط الاستهلاك الطويل
                     ConsumptionHeaderCard(router: appState.activeRouter)
                     
-                    // 2. قسم الراوترات (صورة 3D + اسم الراوتر + زر إضافة راوتر)
+                    // 2. قسم الراوترات (صورة حقيقية من النت قابلة للتحريك 3D + زر إضافة راوتر)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("الراوترات")
@@ -46,27 +51,64 @@ struct HomeView: View {
                         }
                     }
                     
-                    // 3. الخدمات المفضلة
+                    // 3. مركز الخدمات المفضلة (يفتح الخدمة مباشرة عند الضغط)
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("الخدمات المفضلة")
-                            .font(.title3.bold())
+                        HStack {
+                            Text("مركز المفضلة")
+                                .font(.title3.bold())
+                            Spacer()
+                            Button("تعديل") {
+                                appState.selectedTab = 1
+                            }
+                            .font(.caption.bold())
+                            .foregroundStyle(appState.selectedTheme.color)
+                        }
                         
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                            QuickServiceTile(title: "تغيير الترددات", subtitle: appState.signal.activeBands.joined(separator: "+"), icon: "waveform.path.ecg", accent: appState.selectedTheme.color) {
-                                appState.recordServiceUsage("bands")
-                                appState.selectedTab = 1
-                            }
-                            QuickServiceTile(title: "بوصلة الانتينا", subtitle: "SINR \(appState.signal.sinr) dB", icon: "safari.fill", accent: appState.selectedTheme.color) {
-                                appState.recordServiceUsage("compass")
-                                appState.selectedTab = 1
-                            }
-                            QuickServiceTile(title: "الأبراج والشبكات", subtitle: "STC • موبايلي • زين", icon: "dot.radiowaves.left.and.right", accent: appState.selectedTheme.color) {
-                                appState.recordServiceUsage("towers")
-                                appState.selectedTab = 1
-                            }
-                            QuickServiceTile(title: "فحص السرعة", subtitle: "FAST & Speedtest", icon: "speedometer", accent: appState.selectedTheme.color) {
-                                appState.recordServiceUsage("speedtest")
-                                appState.selectedTab = 1
+                        if favoriteItems.isEmpty {
+                            Text("لم تقم بإضافة خدمات للمفضلة بعد. اختر أي خدمة من تبويب الخدمات وأضفها هنا.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding()
+                                .frame(maxWidth: .infinity)
+                                .liquidGlass(cornerRadius: 16, accent: appState.selectedTheme.color)
+                        } else {
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                                ForEach(favoriteItems) { item in
+                                    Button {
+                                        appState.recordServiceUsage(item.id)
+                                        selectedFavoriteService = item
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 10) {
+                                            ZStack {
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .fill(
+                                                        LinearGradient(
+                                                            colors: item.gradientColors.map { Color(hex: $0) },
+                                                            startPoint: .topLeading,
+                                                            endPoint: .bottomTrailing
+                                                        )
+                                                    )
+                                                    .frame(width: 40, height: 40)
+                                                Image(systemName: item.iconName)
+                                                    .font(.body.bold())
+                                                    .foregroundStyle(.white)
+                                            }
+                                            
+                                            Text(item.title)
+                                                .font(.subheadline.bold())
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            
+                                            Text(item.shortSubtitle)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(14)
+                                        .liquidGlass(cornerRadius: 18, accent: Color(hex: item.gradientColors[0]))
+                                    }
+                                }
                             }
                         }
                     }
@@ -87,13 +129,22 @@ struct HomeView: View {
                     }
                 }
                 .padding()
-                .padding(.bottom, 85)
+                .padding(.bottom, 90)
             }
             .navigationTitle("NOIR Signal")
+            .task {
+                if let updated = await liveEngine.autoDiscoverAndFetch(router: appState.activeRouter) {
+                    appState.signal = updated
+                    appState.isRouterLiveConnected = true
+                    appState.routerConnectionStatus = "متصل فعلياً بالراوتر"
+                }
+            }
             .onReceive(liveTimer) { _ in
                 Task {
                     if let updated = await liveEngine.autoDiscoverAndFetch(router: appState.activeRouter) {
                         appState.signal = updated
+                        appState.isRouterLiveConnected = true
+                        appState.routerConnectionStatus = "متصل فعلياً بالراوتر"
                     }
                 }
             }
@@ -118,6 +169,22 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showAddRouterSheet) {
                 AddRouterSheet()
+            }
+            .sheet(item: $selectedFavoriteService) { item in
+                switch item.id {
+                case "towers":
+                    NearbyTowersRadarView()
+                case "bands":
+                    BandLockAndScannerSheet(networkEngine: liveEngine)
+                case "compass":
+                    AntennaCompassView()
+                case "speedtest":
+                    DualSpeedtestSheet()
+                case "devices":
+                    ConnectedDevicesSheet()
+                default:
+                    FullRouterSettingsSheet()
+                }
             }
         }
     }
@@ -172,7 +239,7 @@ struct ConsumptionHeaderCard: View {
             
             HStack(spacing: 6) {
                 Circle()
-                    .fill(router.isConnected ? .green : .orange)
+                    .fill(appState.isRouterLiveConnected ? .green : .orange)
                     .frame(width: 7, height: 7)
                 Text("المصدر: \(router.name) (\(router.model)) • المتبقي \(String(format: "%.1f", max(router.quotaGB - router.consumedGB, 0))) GB")
                     .font(.caption)
@@ -210,9 +277,21 @@ struct Router3DCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .topTrailing) {
-                RouterSceneKitContainer(router: router, accentHex: isSelected ? "#00D2FF" : "#94A3B8")
-                    .frame(width: 170, height: 130)
-                    .allowsHitTesting(false)
+                AsyncImage(url: URL(string: router.imageURL)) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 150, height: 115)
+                            .rotation3DEffect(.degrees(isSelected ? 8 : 0), axis: (x: 0, y: 1, z: 0))
+                    default:
+                        Image(systemName: "wifi.router.fill")
+                            .font(.system(size: 56))
+                            .foregroundStyle(accent)
+                            .frame(width: 150, height: 115)
+                    }
+                }
                 
                 Button(action: onInspect3D) {
                     Image(systemName: "cube.transparent.fill")
@@ -221,7 +300,7 @@ struct Router3DCard: View {
                         .background(.ultraThinMaterial)
                         .clipShape(Circle())
                 }
-                .padding(6)
+                .padding(4)
             }
             
             Text(router.name)
@@ -250,37 +329,9 @@ struct Router3DCard: View {
             }
         }
         .padding(12)
-        .frame(width: 194)
+        .frame(width: 185)
         .liquidGlass(cornerRadius: 22, accent: accent, isHighlighted: isSelected)
         .onTapGesture(perform: onSelect)
-    }
-}
-
-struct QuickServiceTile: View {
-    let title: String
-    let subtitle: String
-    let icon: String
-    let accent: Color
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .foregroundStyle(accent)
-                Text(title)
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            .liquidGlass(cornerRadius: 18, accent: accent)
-        }
     }
 }
 
@@ -372,6 +423,7 @@ struct AddRouterSheet: View {
     @State private var name = ""
     @State private var model = ""
     @State private var brand: RouterBrand = .autoDetect
+    @State private var imageURL = "https://consumer.huawei.com/content/dam/huawei-cbg-site/common/mkt/pdp/routers/5g-cpe-pro-2/img/pic-5g-cpe-pro-2.png"
     @State private var ipAddress = "192.168.8.1"
     @State private var username = "admin"
     @State private var password = ""
@@ -392,12 +444,20 @@ struct AddRouterSheet: View {
                     }
                     .onChange(of: brand) { _, newBrand in
                         switch newBrand {
-                        case .zte: ipAddress = "192.168.0.1"
-                        case .nokia, .tplink, .asus: ipAddress = "192.168.1.1"
-                        default: ipAddress = "192.168.8.1"
+                        case .zte:
+                            ipAddress = "192.168.0.1"
+                            imageURL = "https://www.ztedevices.com/content/dam/zte-devices/global/products/smart-home/zte-5g-cpe-mc888/mc888-kv.png"
+                        case .nokia:
+                            ipAddress = "192.168.1.1"
+                            imageURL = "https://www.nokia.com/sites/default/files/styles/scale_720_no_crop/public/2021-02/nokia-fastmile-5g-gateway-3-front.png"
+                        default:
+                            ipAddress = "192.168.8.1"
+                            imageURL = "https://consumer.huawei.com/content/dam/huawei-cbg-site/common/mkt/pdp/routers/5g-cpe-pro-2/img/pic-5g-cpe-pro-2.png"
                         }
                     }
                     TextField("موديل الراوتر (اختياري)", text: $model)
+                    TextField("رابط صورة الراوتر (من النت)", text: $imageURL)
+                        .keyboardType(.URL)
                     TextField("عنوان IP", text: $ipAddress)
                         .keyboardType(.decimalPad)
                 }
@@ -435,6 +495,7 @@ struct AddRouterSheet: View {
                             name: name.isEmpty ? finalModel : name,
                             model: finalModel,
                             brand: brand,
+                            imageURL: imageURL,
                             ipAddress: ipAddress,
                             username: username,
                             password: password,
