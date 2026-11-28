@@ -84,6 +84,14 @@ struct ServiceCatalogItem: Identifiable, Hashable {
     let gradientColors: [String]
 }
 
+struct ModificationEntry: Identifiable, Codable, Hashable {
+    var id: String { title }
+    let title: String
+    let serviceTargetID: String
+    let iconName: String
+    var count: Int
+}
+
 struct RouterProfile: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -147,7 +155,6 @@ class AppState: ObservableObject {
     @Published var routerConnectionStatus: String = "جاهز للاتصال بالراوتر"
     @Published var isRouterLiveConnected: Bool = false
     
-    // التردد السابق (إطار أحمر) والتردد الجديد (إطار أخضر) داخل صفحة الترددات فقط
     @Published var previousBands: [String] = []
     @Published var newlyAppliedBands: [String] = []
     
@@ -241,13 +248,17 @@ class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(serviceUsageCount, forKey: "noir_usage_counts") }
     }
     
-    @Published var modificationHistoryCount: [String: Int] = [
-        "دمج الترددات (B1+B3+N78)": 14,
-        "تعديل منافذ الانتينا (MIMO)": 6,
-        "تحديث إعدادات الواي فاي": 4,
-        "تثبيت السيكتور (PCI Lock)": 3
+    @Published var modificationEntries: [ModificationEntry] = [
+        ModificationEntry(title: "دمج الترددات (B1+B3+N78)", serviceTargetID: "bands", iconName: "waveform.path.ecg", count: 14),
+        ModificationEntry(title: "تعديل منافذ الانتينا (MIMO)", serviceTargetID: "router_3d", iconName: "antenna.radiowaves.left.and.right", count: 6),
+        ModificationEntry(title: "تحديث إعدادات الواي فاي", serviceTargetID: "settings", iconName: "wifi", count: 4),
+        ModificationEntry(title: "تثبيت السيكتور (PCI Lock)", serviceTargetID: "settings", iconName: "lock.shield.fill", count: 3)
     ] {
-        didSet { UserDefaults.standard.set(modificationHistoryCount, forKey: "noir_mod_counts") }
+        didSet {
+            if let encoded = try? JSONEncoder().encode(modificationEntries) {
+                UserDefaults.standard.set(encoded, forKey: "noir_mod_entries_v2")
+            }
+        }
     }
     
     var activeRouter: RouterProfile {
@@ -275,8 +286,9 @@ class AppState: ObservableObject {
         if let savedUsage = UserDefaults.standard.dictionary(forKey: "noir_usage_counts") as? [String: Int] {
             self.serviceUsageCount = savedUsage
         }
-        if let savedMods = UserDefaults.standard.dictionary(forKey: "noir_mod_counts") as? [String: Int] {
-            self.modificationHistoryCount = savedMods
+        if let modData = UserDefaults.standard.data(forKey: "noir_mod_entries_v2"),
+           let decodedMods = try? JSONDecoder().decode([ModificationEntry].self, from: modData) {
+            self.modificationEntries = decodedMods
         }
         if let data = UserDefaults.standard.data(forKey: "noir_saved_routers"),
            let decoded = try? JSONDecoder().decode([RouterProfile].self, from: data),
@@ -309,8 +321,12 @@ class AppState: ObservableObject {
         serviceUsageCount[id, default: 0] += 1
     }
     
-    func recordModification(_ title: String) {
-        modificationHistoryCount[title, default: 0] += 1
+    func recordModification(_ title: String, targetID: String = "settings", icon: String = "slider.horizontal.3") {
+        if let idx = modificationEntries.firstIndex(where: { $0.title == title }) {
+            modificationEntries[idx].count += 1
+        } else {
+            modificationEntries.insert(ModificationEntry(title: title, serviceTargetID: targetID, iconName: icon, count: 1), at: 0)
+        }
     }
     
     static let defaultRouters: [RouterProfile] = [
@@ -359,7 +375,6 @@ class AppState: ObservableObject {
         )
     ]
     
-    // تطبيق التردد الجديد مع تلوين القديم بالأحمر والجديد بالأخضر داخل صفحة الترددات فقط
     func applyNewBands(_ newBands: [String]) {
         let sortedNew = newBands.sorted()
         guard !sortedNew.isEmpty else { return }
@@ -368,17 +383,16 @@ class AppState: ObservableObject {
             newlyAppliedBands = sortedNew
             signal.activeBands = sortedNew
             activeRouter.activeBands = sortedNew
-            recordModification("دمج الترددات (\(sortedNew.joined(separator: "+")))")
+            recordModification("دمج الترددات (\(sortedNew.joined(separator: "+")))", targetID: "bands", icon: "waveform.path.ecg")
         }
     }
     
-    // إعادة ضبط المصنع للترددات
     func resetBandsToFactory() {
         let factoryDefault = ["B1", "B3", "B28", "N78"]
         previousBands = []
         newlyAppliedBands = []
         signal.activeBands = factoryDefault
         activeRouter.activeBands = factoryDefault
-        recordModification("إعادة ضبط المصنع للترددات")
+        recordModification("إعادة ضبط المصنع للترددات", targetID: "bands", icon: "arrow.counterclockwise")
     }
 }
