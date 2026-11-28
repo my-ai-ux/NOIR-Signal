@@ -14,11 +14,12 @@ struct MainTabView: View {
                     .tag(2)
             }
             .toolbar(.hidden, for: .tabBar)
+            .ignoresSafeArea(edges: .bottom)
             
-            // القائمة السفلية العائمة مطابقة للصورة المرفقة تماماً
-            LiquidGlassTabBar(selectedTab: $appState.selectedTab, accent: appState.selectedTheme.color)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+            // شريط التنقل السفلي بنظام Liquid Glass iOS 27
+            IOS27LiquidGlassTabBar(selectedTab: $appState.selectedTab, accent: appState.selectedTheme.color)
+                .padding(.horizontal, 28)
+                .padding(.bottom, 10)
             
             if appState.showBandChangedGlow {
                 BandChangedEdgeOverlay(
@@ -37,12 +38,14 @@ struct MainTabView: View {
                 .zIndex(99)
             }
         }
+        .ignoresSafeArea(.keyboard)
     }
 }
 
-struct LiquidGlassTabBar: View {
+struct IOS27LiquidGlassTabBar: View {
     @Binding var selectedTab: Int
     let accent: Color
+    @Namespace private var glassNamespace
     
     let items: [(icon: String, title: String)] = [
         ("house.fill", "الرئيسية"),
@@ -51,43 +54,86 @@ struct LiquidGlassTabBar: View {
     ]
     
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(0..<items.count, id: \.self) { index in
                 let isSelected = selectedTab == index
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) {
                         selectedTab = index
                     }
                 } label: {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 3) {
                         Image(systemName: items[index].icon)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 19, weight: .semibold))
+                            .symbolEffect(.bounce, value: isSelected)
                         Text(items[index].title)
-                            .font(.caption.bold())
+                            .font(.system(size: 11, weight: .bold))
                     }
-                    .foregroundStyle(isSelected ? accent : .primary.opacity(0.75))
+                    .foregroundStyle(isSelected ? accent : .primary.opacity(0.7))
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(
-                        Group {
-                            if isSelected {
-                                Capsule()
-                                    .fill(accent.opacity(0.14))
-                            } else {
-                                Color.clear
-                            }
+                    .padding(.vertical, 9)
+                    .background {
+                        if isSelected {
+                            // قطرة الزجاج السائل المتحركة تحت التبويب المختار
+                            Capsule()
+                                .fill(.ultraThinMaterial)
+                                .overlay(
+                                    Capsule()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [.white.opacity(0.75), accent.opacity(0.14), .white.opacity(0.25)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .stroke(
+                                            LinearGradient(
+                                                colors: [.white.opacity(0.95), .white.opacity(0.2), accent.opacity(0.45)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            ),
+                                            lineWidth: 1.2
+                                        )
+                                )
+                                .shadow(color: accent.opacity(0.22), radius: 8, y: 3)
+                                .matchedGeometryEffect(id: "liquidDrop", in: glassNamespace)
                         }
-                    )
+                    }
                 }
             }
         }
-        .padding(6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(
+        .padding(5)
+        // جسم الكبسولة الزجاجية السائلة الشفافة (Liquid Glass Shell)
+        .background {
             Capsule()
-                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [.white.opacity(0.45), .white.opacity(0.08), .white.opacity(0.22)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                )
+        }
+        .overlay(
+            // لمعة الحافة الزجاجية المحيطة بالكبسولة
+            Capsule()
+                .stroke(
+                    LinearGradient(
+                        colors: [.white.opacity(0.9), .black.opacity(0.08), .white.opacity(0.6)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.3
+                )
         )
-        .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+        .shadow(color: .black.opacity(0.14), radius: 18, x: 0, y: 8)
     }
 }
 
