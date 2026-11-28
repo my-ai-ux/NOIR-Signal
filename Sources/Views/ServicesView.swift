@@ -16,7 +16,6 @@ struct ServicesView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    // 1. قسم الأبراج القريبة + بوصلة انتينا الميمو + الكاميرا AR
                     VStack(alignment: .leading, spacing: 12) {
                         Text("الأبراج وتوجيه انتينا MIMO")
                             .font(.headline)
@@ -24,9 +23,9 @@ struct ServicesView: View {
                         HStack(spacing: 12) {
                             ServiceActionCard(
                                 title: "الأبراج والازدحام + AR",
-                                subtitle: "خريطة الأبراج، الازدحام، وكاميرا التوجيه",
+                                subtitle: "STC • موبايلي • زين والتابعين",
                                 icon: "dot.radiowaves.left.and.right",
-                                accent: appState.selectedTheme.color
+                                accent: appState.currentCarrierColor
                             ) {
                                 showTowersSheet = true
                             }
@@ -42,7 +41,6 @@ struct ServicesView: View {
                         }
                     }
                     
-                    // 2. فحص السرعة المدمج (FAST & Speedtest)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("فحص السرعة المباشر")
@@ -82,7 +80,6 @@ struct ServicesView: View {
                     .padding()
                     .liquidGlass(cornerRadius: 22, accent: appState.selectedTheme.color)
                     
-                    // 3. محرك الترددات الذكي والآمن
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("الترددات والدمج الذكي")
@@ -186,7 +183,6 @@ struct ServicesView: View {
                     .padding()
                     .liquidGlass(cornerRadius: 22, accent: appState.selectedTheme.color, isHighlighted: appState.showBandChangedGlow)
                     
-                    // 4. كل إعدادات الراوتر الكاملة
                     VStack(alignment: .leading, spacing: 12) {
                         Text("إعدادات الراوتر الكاملة")
                             .font(.headline)
@@ -374,12 +370,14 @@ struct ConnectedDevicesSheet: View {
 }
 
 struct FullRouterSettingsSheet: View {
+    @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) var dismiss
-    @State private var wifiName = "NOIR_5G_Ultra"
+    @State private var wifiName = "NOIR_5G"
     @State private var wifiPass = "••••••••"
     @State private var networkMode = "5G + 4G Auto"
     @State private var dnsServer = "1.1.1.1"
     @State private var bridgeMode = false
+    @State private var showRebootAlert = false
     
     var body: some View {
         NavigationStack {
@@ -388,20 +386,31 @@ struct FullRouterSettingsSheet: View {
                     TextField("اسم الشبكة (SSID)", text: $wifiName)
                     SecureField("كلمة المرور", text: $wifiPass)
                 }
-                Section("الشبكة والتردد") {
+                Section("الشبكة وتثبيت البرج (PCI Lock)") {
                     Picker("وضع الاتصال", selection: $networkMode) {
                         Text("5G + 4G Auto").tag("5G + 4G Auto")
                         Text("5G Only (SA/NSA)").tag("5G Only (SA/NSA)")
                         Text("4G Only").tag("4G Only")
                     }
+                    TextField("قفل رقم السيكتور PCI (اتركه فارغاً للتلقائي)", text: $appState.lockedPCI)
+                        .keyboardType(.numberPad)
+                    Toggle("مراقب ثبات 5G N78 التلقائي", isOn: $appState.watchdog5GEnabled)
                     TextField("DNS مخصص", text: $dnsServer)
                     Toggle("وضع الجسر (Bridge Mode)", isOn: $bridgeMode)
                 }
                 Section("النظام") {
-                    Button("إعادة تشغيل الراوتر", role: .destructive) {}
+                    Button("إعادة تشغيل الراوتر", role: .destructive) {
+                        showRebootAlert = true
+                    }
                 }
             }
             .navigationTitle("إعدادات الراوتر الكاملة")
+            .alert("إعادة تشغيل الراوتر", isPresented: $showRebootAlert) {
+                Button("إلغاء", role: .cancel) {}
+                Button("تأكيد", role: .destructive) {}
+            } message: {
+                Text("هل أنت متأكد من إعادة تشغيل \(appState.activeRouter.name)؟")
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("حفظ") { dismiss() }
