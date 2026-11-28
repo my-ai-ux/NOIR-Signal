@@ -22,6 +22,53 @@ enum ConnectorType: String, CaseIterable, Codable {
     case ts9 = "TS9"
 }
 
+// تصنيف شركات الاتصالات السعودية والتابعين لها
+enum SaudiCarrierGroup: String, CaseIterable, Codable {
+    case stc = "STC"
+    case mobily = "موبايلي"
+    case zain = "زين"
+    
+    var brandHex: String {
+        switch self {
+        case .stc: return "#7B2CBF"     // بنفسجي STC
+        case .mobily: return "#0095D9"  // أزرق موبايلي
+        case .zain: return "#00A859"    // أخضر زين
+        }
+    }
+    
+    var brandColor: Color { Color(hex: brandHex) }
+    
+    var subBrands: [String] {
+        switch self {
+        case .stc: return ["جوّي (Jawwy)", "فيرجن موبايل", "ليبارا"]
+        case .mobily: return ["سلام موبايل", "ريد بُل موبايل", "عذيب GO"]
+        case .zain: return ["ياقوت (Yaqoot)"]
+        }
+    }
+    
+    static func detect(from operatorString: String) -> (group: SaudiCarrierGroup, subName: String?) {
+        let lower = operatorString.lowercased()
+        if lower.contains("yaqoot") || lower.contains("ياقوت") {
+            return (.zain, "ياقوت (Yaqoot)")
+        } else if lower.contains("zain") || lower.contains("زين") || lower.contains("42004") {
+            return (.zain, nil)
+        } else if lower.contains("salam") || lower.contains("سلام") {
+            return (.mobily, "سلام موبايل")
+        } else if lower.contains("red bull") || lower.contains("ريد") {
+            return (.mobily, "ريد بُل موبايل")
+        } else if lower.contains("mobily") || lower.contains("موبايلي") || lower.contains("42003") {
+            return (.mobily, nil)
+        } else if lower.contains("jawwy") || lower.contains("جوي") || lower.contains("جوّي") {
+            return (.stc, "جوّي (Jawwy)")
+        } else if lower.contains("virgin") || lower.contains("فيرجن") {
+            return (.stc, "فيرجن موبايل")
+        } else if lower.contains("lebara") || lower.contains("ليبارا") {
+            return (.stc, "ليبارا")
+        }
+        return (.stc, nil)
+    }
+}
+
 struct RouterProfile: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -33,13 +80,11 @@ struct RouterProfile: Identifiable, Codable {
     var hasFactoryMIMO: Bool
     var factoryPortNote: String
     
-    // إعدادات التعديل المخصصة للمستخدم
     var isModified: Bool = false
     var modType: AntennaModType = .none
     var connectorType: ConnectorType = .ts9
     var modSupportedBands: String = "4G + 5G (N78 / N41)"
     
-    // بيانات الاستهلاك والاتصال
     var consumedGB: Double
     var quotaGB: Double
     var connectedDevicesCount: Int
@@ -47,16 +92,20 @@ struct RouterProfile: Identifiable, Codable {
 }
 
 struct SignalMetrics {
-    var rsrp: Int = -82       // قوة الإشارة dBm
-    var sinr: Int = 21        // صفاوة الإشارة dB
-    var rsrq: Int = -7        // جودة الإشارة dB
-    var rssi: Int = -55       // إجمالي الإشارة
-    var cellID: String = "42001-88412"
+    var rsrp: Int = -82
+    var sinr: Int = 21
+    var rsrq: Int = -7
+    var rssi: Int = -55
+    var cellID: String = "42004-88412"
     var pci: String = "314"
-    var operatorName: String = "STC 5G"
+    var operatorName: String = "Yaqoot 5G"
     var activeBands: [String] = ["B1", "B3", "B28", "N78"]
     var downloadMbps: Double = 640.5
     var uploadMbps: Double = 85.2
+    
+    var carrierInfo: (group: SaudiCarrierGroup, subName: String?) {
+        SaudiCarrierGroup.detect(from: operatorName)
+    }
 }
 
 struct ConnectedDevice: Identifiable {
@@ -69,15 +118,82 @@ struct ConnectedDevice: Identifiable {
 }
 
 class AppState: ObservableObject {
-    @Published var selectedTheme: ThemeAccent = ThemeAccent.allThemes[0]
-    @Published var appearanceMode: AppearanceMode = .dark
+    @Published var selectedTheme: ThemeAccent = ThemeAccent.allThemes[0] {
+        didSet { UserDefaults.standard.set(selectedTheme.id, forKey: "noir_theme_id") }
+    }
+    @Published var appearanceMode: AppearanceMode = .dark {
+        didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: "noir_appearance") }
+    }
     @Published var selectedTab: Int = 0
+    @Published var autoMatchCarrierColor: Bool = true
+    @Published var watchdog5GEnabled: Bool = true
+    @Published var lockedPCI: String = ""
     
-    // سجل التردد السابق + تفعيل التوهج الأزرق على حواف الشاشة
     @Published var previousBands: [String] = []
     @Published var showBandChangedGlow: Bool = false
     
-    @Published var routers: [RouterProfile] = [
+    @Published var routers: [RouterProfile] = [] {
+        didSet { saveRouters() }
+    }
+    
+    @Published var activeRouterIndex: Int = 0
+    @Published var signal = SignalMetrics()
+    @Published var devices: [ConnectedDevice] = [
+        ConnectedDevice(name: "iPhone 11", ip: "192.168.8.101", mac: "A4:83:E7:12:44:01", consumedGB: 42.1),
+        ConnectedDevice(name: "PlayStation 5", ip: "192.168.8.102", mac: "BC:30:5B:99:11:20", consumedGB: 88.4),
+        ConnectedDevice(name: "Samsung 65\" M80H TV", ip: "192.168.8.103", mac: "D0:03:DF:77:21:88", consumedGB: 39.5),
+        ConnectedDevice(name: "HP Windows 11 PC", ip: "192.168.8.104", mac: "3C:52:82:40:19:AA", consumedGB: 14.6)
+    ]
+    
+    var activeRouter: RouterProfile {
+        get {
+            guard routers.indices.contains(activeRouterIndex) else {
+                return routers.first ?? Self.defaultRouters[0]
+            }
+            return routers[activeRouterIndex]
+        }
+        set {
+            if routers.indices.contains(activeRouterIndex) {
+                routers[activeRouterIndex] = newValue
+            }
+        }
+    }
+    
+    // لون الشبكة الحالي (يلوّن تلقائياً بلون الشركة الأم للشريحة المتصلة)
+    var currentCarrierColor: Color {
+        signal.carrierInfo.group.brandColor
+    }
+    
+    @Published var favoriteServiceIDs: [String] = ["bands", "compass", "towers", "speedtest"]
+    @Published var serviceUsageCount: [String: Int] = [
+        "bands": 28, "compass": 24, "towers": 19, "speedtest": 15, "devices": 12, "wifi": 8
+    ]
+    
+    init() {
+        if let savedThemeId = UserDefaults.standard.string(forKey: "noir_theme_id"),
+           let found = ThemeAccent.allThemes.first(where: { $0.id == savedThemeId }) {
+            self.selectedTheme = found
+        }
+        if let savedMode = UserDefaults.standard.string(forKey: "noir_appearance"),
+           let mode = AppearanceMode(rawValue: savedMode) {
+            self.appearanceMode = mode
+        }
+        if let data = UserDefaults.standard.data(forKey: "noir_saved_routers"),
+           let decoded = try? JSONDecoder().decode([RouterProfile].self, from: data),
+           !decoded.isEmpty {
+            self.routers = decoded
+        } else {
+            self.routers = Self.defaultRouters
+        }
+    }
+    
+    private func saveRouters() {
+        if let encoded = try? JSONEncoder().encode(routers) {
+            UserDefaults.standard.set(encoded, forKey: "noir_saved_routers")
+        }
+    }
+    
+    static let defaultRouters: [RouterProfile] = [
         RouterProfile(
             name: "راوتر البيت الرئيسي",
             model: "Huawei 5G CPE 5 Ultra (H168-383)",
@@ -86,9 +202,9 @@ class AppState: ObservableObject {
             username: "admin",
             password: "",
             hasFactoryMIMO: false,
-            factoryPortNote: "معدل بوصلات TS9 + صحن ميمو 90cm خارجي",
-            isModified: true,
-            modType: .mimo4x4,
+            factoryPortNote: "وضع المصنع (بدون انتينا خارجية حالياً — يقبل التعديل مستقبلاً إلى 4x4 MIMO)",
+            isModified: false,
+            modType: .none,
             connectorType: .ts9,
             consumedGB: 184.6,
             quotaGB: 500.0,
@@ -108,40 +224,7 @@ class AppState: ObservableObject {
             quotaGB: 300.0,
             connectedDevicesCount: 4,
             isConnected: false
-        ),
-        RouterProfile(
-            name: "راوتر Brovi 5G",
-            model: "Brovi 5G CPE Pro 5 (H158-381)",
-            brand: .huawei,
-            ipAddress: "192.168.8.1",
-            username: "admin",
-            password: "",
-            hasFactoryMIMO: false,
-            factoryPortNote: "يدعم تعديل 2x2 أو 4x4 MIMO",
-            consumedGB: 41.0,
-            quotaGB: 200.0,
-            connectedDevicesCount: 2,
-            isConnected: false
         )
-    ]
-    
-    @Published var activeRouterIndex: Int = 0
-    @Published var signal = SignalMetrics()
-    @Published var devices: [ConnectedDevice] = [
-        ConnectedDevice(name: "iPhone 11", ip: "192.168.8.101", mac: "A4:83:E7:12:44:01", consumedGB: 42.1),
-        ConnectedDevice(name: "PlayStation 5", ip: "192.168.8.102", mac: "BC:30:5B:99:11:20", consumedGB: 88.4),
-        ConnectedDevice(name: "Samsung 65\" M80H TV", ip: "192.168.8.103", mac: "D0:03:DF:77:21:88", consumedGB: 39.5),
-        ConnectedDevice(name: "HP Windows 11 PC", ip: "192.168.8.104", mac: "3C:52:82:40:19:AA", consumedGB: 14.6)
-    ]
-    
-    var activeRouter: RouterProfile {
-        get { routers[activeRouterIndex] }
-        set { routers[activeRouterIndex] = newValue }
-    }
-    
-    @Published var favoriteServiceIDs: [String] = ["bands", "compass", "towers", "speedtest"]
-    @Published var serviceUsageCount: [String: Int] = [
-        "bands": 28, "compass": 24, "towers": 19, "speedtest": 15, "devices": 12, "wifi": 8
     ]
     
     func recordServiceUsage(_ id: String) {
