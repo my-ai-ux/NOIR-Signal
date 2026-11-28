@@ -15,8 +15,9 @@ struct MainTabView: View {
             }
             .toolbar(.hidden, for: .tabBar)
             
+            // القائمة السفلية العائمة مطابقة للصورة المرفقة تماماً
             LiquidGlassTabBar(selectedTab: $appState.selectedTab, accent: appState.selectedTheme.color)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 20)
                 .padding(.bottom, 8)
             
             if appState.showBandChangedGlow {
@@ -36,6 +37,57 @@ struct MainTabView: View {
                 .zIndex(99)
             }
         }
+    }
+}
+
+struct LiquidGlassTabBar: View {
+    @Binding var selectedTab: Int
+    let accent: Color
+    
+    let items: [(icon: String, title: String)] = [
+        ("house.fill", "الرئيسية"),
+        ("square.grid.2x2.fill", "الخدمات"),
+        ("bubble.left.and.bubble.right.fill", "المنتدى")
+    ]
+    
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<items.count, id: \.self) { index in
+                let isSelected = selectedTab == index
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
+                        selectedTab = index
+                    }
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: items[index].icon)
+                            .font(.system(size: 20, weight: .semibold))
+                        Text(items[index].title)
+                            .font(.caption.bold())
+                    }
+                    .foregroundStyle(isSelected ? accent : .primary.opacity(0.75))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(
+                        Group {
+                            if isSelected {
+                                Capsule()
+                                    .fill(accent.opacity(0.14))
+                            } else {
+                                Color.clear
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        .padding(6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
     }
 }
 
@@ -105,64 +157,5 @@ struct BandChangedEdgeOverlay: View {
             .padding(.horizontal, 16)
             .padding(.top, 54)
         }
-    }
-}
-
-struct LiquidGlassTabBar: View {
-    @Binding var selectedTab: Int
-    let accent: Color
-    
-    let items: [(icon: String, title: String)] = [
-        ("house.fill", "الرئيسية"),
-        ("slider.horizontal.3", "الخدمات"),
-        ("bubble.left.and.bubble.right.fill", "المنتدى")
-    ]
-    
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(0..<items.count, id: \.self) { index in
-                let isSelected = selectedTab == index
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                        selectedTab = index
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: items[index].icon)
-                            .font(.system(size: 17, weight: .semibold))
-                        if isSelected {
-                            Text(items[index].title)
-                                .font(.subheadline.bold())
-                        }
-                    }
-                    .foregroundStyle(isSelected ? .white : .primary)
-                    .padding(.vertical, 12)
-                    .padding(.horizontal, isSelected ? 20 : 16)
-                    .background(
-                        Group {
-                            if isSelected {
-                                Capsule().fill(accent.gradient)
-                            } else {
-                                Capsule().fill(Color.clear)
-                            }
-                        }
-                    )
-                }
-            }
-        }
-        .padding(6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(
-            Capsule()
-                .stroke(
-                    LinearGradient(
-                        colors: [.white.opacity(0.45), .white.opacity(0.1), accent.opacity(0.35)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        )
-        .shadow(color: .black.opacity(0.22), radius: 16, y: 8)
     }
 }
