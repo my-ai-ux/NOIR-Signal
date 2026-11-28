@@ -1,7 +1,5 @@
 import SwiftUI
 import WebKit
-import MapKit
-import CoreLocation
 
 struct ServicesView: View {
     @EnvironmentObject var appState: AppState
@@ -18,15 +16,15 @@ struct ServicesView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    // 1. قسم الأبراج القريبة + بوصلة انتينا الميمو
+                    // 1. قسم الأبراج القريبة + بوصلة انتينا الميمو + الكاميرا AR
                     VStack(alignment: .leading, spacing: 12) {
                         Text("الأبراج وتوجيه انتينا MIMO")
                             .font(.headline)
                         
                         HStack(spacing: 12) {
                             ServiceActionCard(
-                                title: "الأبراج القريبة مني",
-                                subtitle: "خريطة 5G/4G حول موقعك",
+                                title: "الأبراج والازدحام + AR",
+                                subtitle: "خريطة الأبراج، الازدحام، وكاميرا التوجيه",
                                 icon: "dot.radiowaves.left.and.right",
                                 accent: appState.selectedTheme.color
                             ) {
@@ -35,7 +33,7 @@ struct ServicesView: View {
                             
                             ServiceActionCard(
                                 title: "بوصلة توجيه الميمو",
-                                subtitle: "SINR: \(appState.signal.sinr) dB • RSRP: \(appState.signal.rsrp)",
+                                subtitle: "SINR: \(appState.signal.sinr) dB • منبّه صوتي",
                                 icon: "safari.fill",
                                 accent: appState.selectedTheme.color
                             ) {
@@ -282,71 +280,6 @@ struct WebViewWrapper: UIViewRepresentable {
         return webView
     }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
-}
-
-struct NearbyTowersRadarView: View {
-    @Environment(\.dismiss) var dismiss
-    @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
-    
-    var body: some View {
-        NavigationStack {
-            Map(position: $position) {
-                UserAnnotation()
-            }
-            .mapControls {
-                MapUserLocationButton()
-                MapCompass()
-            }
-            .navigationTitle("الأبراج القريبة مني")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("إغلاق") { dismiss() }
-                }
-            }
-        }
-    }
-}
-
-struct AntennaCompassView: View {
-    @EnvironmentObject var appState: AppState
-    @Environment(\.dismiss) var dismiss
-    
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 24) {
-                Text("وجّه انتينا الميمو نحو السهم")
-                    .font(.headline)
-                
-                ZStack {
-                    Circle()
-                        .stroke(appState.selectedTheme.color.opacity(0.25), lineWidth: 16)
-                        .frame(width: 220, height: 220)
-                    
-                    Image(systemName: "location.north.fill")
-                        .font(.system(size: 72))
-                        .foregroundStyle(appState.selectedTheme.color)
-                }
-                
-                HStack(spacing: 16) {
-                    MetricBox(label: "SINR", value: "\(appState.signal.sinr) dB", color: .green)
-                    MetricBox(label: "RSRP", value: "\(appState.signal.rsrp) dBm", color: appState.selectedTheme.color)
-                    MetricBox(label: "RSRQ", value: "\(appState.signal.rsrq) dB", color: .orange)
-                }
-                .padding(.horizontal)
-                
-                Spacer()
-            }
-            .padding(.top, 30)
-            .navigationTitle("بوصلة انتينا MIMO")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("تم") { dismiss() }
-                }
-            }
-        }
-    }
 }
 
 struct MetricBox: View {
