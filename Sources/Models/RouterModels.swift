@@ -2,31 +2,14 @@ import Foundation
 import SwiftUI
 
 enum RouterBrand: String, CaseIterable, Codable {
-    case autoDetect = "اكتشاف تلقائي (جميع الراوترات)"
+    case autoDetect = "اكتشاف تلقائي"
     case huawei = "Huawei / Brovi"
     case zte = "ZTE"
     case nokia = "Nokia FastMile"
     case oppo = "Oppo 5G CPE"
     case fiberhome = "FiberHome"
     case tplink = "TP-Link"
-    case netgear = "Netgear"
-    case asus = "ASUS"
     case generic = "راوتر عام"
-    
-    var automaticImageURL: String {
-        switch self {
-        case .huawei, .autoDetect:
-            return "https://consumer.huawei.com/content/dam/huawei-cbg-site/common/mkt/pdp/routers/5g-cpe-pro-2/img/pic-5g-cpe-pro-2.png"
-        case .zte:
-            return "https://www.ztedevices.com/content/dam/zte-devices/global/products/smart-home/zte-5g-cpe-mc888/mc888-kv.png"
-        case .nokia:
-            return "https://www.nokia.com/sites/default/files/styles/scale_720_no_crop/public/2021-02/nokia-fastmile-5g-gateway-3-front.png"
-        case .oppo:
-            return "https://image.oppo.com/content/dam/oppo/common/mkt/v2-2/5g-cpe-t1a/navigation/5g-cpe-t1a-navigation.png"
-        default:
-            return "https://consumer.huawei.com/content/dam/huawei-cbg-site/common/mkt/pdp/routers/5g-cpe-pro-2/img/pic-5g-cpe-pro-2.png"
-        }
-    }
 }
 
 enum AntennaModType: String, CaseIterable, Codable {
@@ -128,18 +111,6 @@ struct RouterProfile: Identifiable, Codable {
     var quotaGB: Double
     var connectedDevicesCount: Int
     var isConnected: Bool
-    
-    var resolvedImageURL: String {
-        let lowerModel = model.lowercased()
-        if lowerModel.contains("zte") || lowerModel.contains("mc888") || lowerModel.contains("mc801") {
-            return RouterBrand.zte.automaticImageURL
-        } else if lowerModel.contains("nokia") || lowerModel.contains("fastmile") {
-            return RouterBrand.nokia.automaticImageURL
-        } else if lowerModel.contains("oppo") {
-            return RouterBrand.oppo.automaticImageURL
-        }
-        return brand.automaticImageURL
-    }
 }
 
 struct SignalMetrics {
@@ -168,21 +139,17 @@ struct ConnectedDevice: Identifiable {
     var isBlocked: Bool = false
 }
 
+@MainActor
 class AppState: ObservableObject {
-    @Published var selectedTheme: ThemeAccent = ThemeAccent.allThemes[0] {
-        didSet { UserDefaults.standard.set(selectedTheme.id, forKey: "noir_theme_id") }
-    }
-    @Published var appearanceMode: AppearanceMode = .light {
-        didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: "noir_appearance") }
-    }
     @Published var selectedTab: Int = 0
     @Published var watchdog5GEnabled: Bool = true
     @Published var lockedPCI: String = ""
-    @Published var routerConnectionStatus: String = "جاري البحث عن الراوتر..."
+    @Published var routerConnectionStatus: String = "جاهز للاتصال بالراوتر"
     @Published var isRouterLiveConnected: Bool = false
     
+    // التردد السابق (إطار أحمر) والتردد الجديد (إطار أخضر) داخل صفحة الترددات فقط
     @Published var previousBands: [String] = []
-    @Published var showBandChangedGlow: Bool = false
+    @Published var newlyAppliedBands: [String] = []
     
     @Published var routers: [RouterProfile] = [] {
         didSet { saveRouters() }
@@ -202,9 +169,9 @@ class AppState: ObservableObject {
             id: "bands",
             category: .routers,
             title: "تغيير الترددات",
-            description: "فحص استقرار ترددات 5G و 4G المتاحة ودمج الترددات الأسرع بأمان مع حفظ التردد السابق للرجوع السريع.",
+            description: "فحص استقرار ترددات 5G و 4G المتاحة ودمج الترددات الأسرع بأمان مع إمكانية إعادة ضبط المصنع.",
             iconName: "waveform.path.ecg",
-            gradientColors: ["#10B981", "#6EE7B7"]
+            gradientColors: ["#111827", "#374151"]
         ),
         ServiceCatalogItem(
             id: "devices",
@@ -212,7 +179,7 @@ class AppState: ObservableObject {
             title: "الأجهزة المتصلة",
             description: "عرض قائمة الأجهزة المتصلة بالشبكة وحجم استهلاك كل جهاز مع إمكانية حظر أي جهاز غير مصرح له.",
             iconName: "person.2.badge.gearshape.fill",
-            gradientColors: ["#06B6D4", "#67E8F9"]
+            gradientColors: ["#1F2937", "#4B5563"]
         ),
         ServiceCatalogItem(
             id: "settings",
@@ -220,7 +187,7 @@ class AppState: ObservableObject {
             title: "إعدادات الراوتر",
             description: "تعديل اسم الشبكة اللاسلكية وكلمة المرور، اختيار نمط الاتصال، تثبيت البرج (PCI)، وتخصيص خادم DNS.",
             iconName: "wifi.router.fill",
-            gradientColors: ["#6366F1", "#A5B4FC"]
+            gradientColors: ["#0F172A", "#334155"]
         ),
         ServiceCatalogItem(
             id: "fast_test",
@@ -228,7 +195,7 @@ class AppState: ObservableObject {
             title: "فحص FAST",
             description: "قياس سرعة التحميل الفعلية وزمن الاستجابة عبر خوادم FAST مباشرة داخل التطبيق.",
             iconName: "bolt.fill",
-            gradientColors: ["#EF4444", "#FCA5A5"]
+            gradientColors: ["#DC2626", "#EF4444"]
         ),
         ServiceCatalogItem(
             id: "speedtest_ookla",
@@ -236,7 +203,7 @@ class AppState: ObservableObject {
             title: "فحص Speedtest",
             description: "قياس سرعة التحميل والرفع والبنق عبر منصة Speedtest العالمية.",
             iconName: "speedometer",
-            gradientColors: ["#F97316", "#FDBA74"]
+            gradientColors: ["#111827", "#1F2937"]
         ),
         ServiceCatalogItem(
             id: "towers",
@@ -244,7 +211,7 @@ class AppState: ObservableObject {
             title: "الأبراج القريبة",
             description: "عرض أبراج الاتصالات القريبة لشركات STC وموبايلي وزين والتابعين لها مع قياس نسبة الضغط وتحديد البرج الأنسب.",
             iconName: "dot.radiowaves.left.and.right",
-            gradientColors: ["#3B82F6", "#93C5FD"]
+            gradientColors: ["#1D4ED8", "#3B82F6"]
         ),
         ServiceCatalogItem(
             id: "compass",
@@ -252,7 +219,7 @@ class AppState: ObservableObject {
             title: "بوصلة الانتينا",
             description: "ضبط اتجاه انتينا الميمو بدقة اعتماداً على قراءات جودة الإشارة اللحظية مع منبه صوتي متدرج.",
             iconName: "safari.fill",
-            gradientColors: ["#8B5CF6", "#C4B5FD"]
+            gradientColors: ["#111827", "#4B5563"]
         ),
         ServiceCatalogItem(
             id: "ar_camera",
@@ -260,7 +227,7 @@ class AppState: ObservableObject {
             title: "كاميرا البرج AR",
             description: "تحديد موقع البرج في الأفق عبر الكاميرا والبوصلة لتسهيل توجيه الانتينا بدقة عالية.",
             iconName: "camera.viewfinder",
-            gradientColors: ["#EC4899", "#F9A8D4"]
+            gradientColors: ["#0F172A", "#475569"]
         )
     ]
     
@@ -302,14 +269,6 @@ class AppState: ObservableObject {
     }
     
     init() {
-        if let savedThemeId = UserDefaults.standard.string(forKey: "noir_theme_id"),
-           let found = ThemeAccent.allThemes.first(where: { $0.id == savedThemeId }) {
-            self.selectedTheme = found
-        }
-        if let savedMode = UserDefaults.standard.string(forKey: "noir_appearance"),
-           let mode = AppearanceMode(rawValue: savedMode) {
-            self.appearanceMode = mode
-        }
         if let savedFavs = UserDefaults.standard.stringArray(forKey: "noir_fav_services") {
             self.favoriteServiceIDs = savedFavs
         }
@@ -358,7 +317,7 @@ class AppState: ObservableObject {
         RouterProfile(
             name: "الراوتر الرئيسي",
             model: "5G CPE Pro / Ultra",
-            brand: .autoDetect,
+            brand: .huawei,
             ipAddress: "192.168.8.1",
             username: "admin",
             password: "",
@@ -400,25 +359,26 @@ class AppState: ObservableObject {
         )
     ]
     
+    // تطبيق التردد الجديد مع تلوين القديم بالأحمر والجديد بالأخضر داخل صفحة الترددات فقط
     func applyNewBands(_ newBands: [String]) {
         let sortedNew = newBands.sorted()
-        guard !sortedNew.isEmpty, sortedNew != signal.activeBands else { return }
-        previousBands = signal.activeBands
-        signal.activeBands = sortedNew
-        activeRouter.activeBands = sortedNew
-        recordModification("دمج الترددات (\(sortedNew.joined(separator: "+")))")
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-            showBandChangedGlow = true
+        guard !sortedNew.isEmpty else { return }
+        if sortedNew != signal.activeBands {
+            previousBands = signal.activeBands
+            newlyAppliedBands = sortedNew
+            signal.activeBands = sortedNew
+            activeRouter.activeBands = sortedNew
+            recordModification("دمج الترددات (\(sortedNew.joined(separator: "+")))")
         }
     }
     
-    func revertToPreviousBands() {
-        guard !previousBands.isEmpty else { return }
-        let current = signal.activeBands
-        signal.activeBands = previousBands
-        previousBands = current
-        withAnimation(.spring()) {
-            showBandChangedGlow = false
-        }
+    // إعادة ضبط المصنع للترددات
+    func resetBandsToFactory() {
+        let factoryDefault = ["B1", "B3", "B28", "N78"]
+        previousBands = []
+        newlyAppliedBands = []
+        signal.activeBands = factoryDefault
+        activeRouter.activeBands = factoryDefault
+        recordModification("إعادة ضبط المصنع للترددات")
     }
 }
