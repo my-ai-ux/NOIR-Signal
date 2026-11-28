@@ -8,8 +8,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate FullScreen Info.plist & App Icon
+      - name: Generate LaunchScreen Storyboard & Info.plist
         run: |
+          cat << 'EOF' > LaunchScreen.storyboard
+          <?xml version="1.0" encoding="UTF-8"?>
+          <document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22505" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
+              <device id="retina6_12" orientation="portrait" appearance="light"/>
+              <dependencies>
+                  <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22504"/>
+                  <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+                  <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+              </dependencies>
+              <scenes>
+                  <scene sceneID="EHf-IW-A2E">
+                      <objects>
+                          <viewController id="01J-lp-oVM" sceneMemberID="viewController">
+                              <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
+                                  <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                  <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                                  <viewLayoutGuide key="safeArea" id="6Tk-OE-BBY"/>
+                                  <color key="backgroundColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+                              </view>
+                          </viewController>
+                          <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
+                      </objects>
+                      <point key="canvasLocation" x="53" y="375"/>
+                  </scene>
+              </scenes>
+          </document>
+          EOF
+
           cat << 'EOF' > Info.plist
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,11 +58,11 @@ jobs:
             <key>CFBundlePackageType</key>
             <string>APPL</string>
             <key>CFBundleShortVersionString</key>
-            <string>2.2.0</string>
+            <string>2.3.0</string>
             <key>CFBundleVersion</key>
-            <string>7</string>
-            <key>UILaunchScreen</key>
-            <dict/>
+            <string>8</string>
+            <key>UILaunchStoryboardName</key>
+            <string>LaunchScreen</string>
             <key>UIRequiresFullScreen</key>
             <true/>
             <key>UISupportedInterfaceOrientations</key>
@@ -56,14 +84,30 @@ jobs:
           </plist>
           EOF
 
+      - name: Generate App Icon & High-Res Router Assets
+        run: |
           mkdir -p Assets.xcassets/AppIcon.appiconset
+          mkdir -p Assets.xcassets/router_huawei.imageset
+          mkdir -p Assets.xcassets/router_zte.imageset
+          mkdir -p Assets.xcassets/router_nokia.imageset
+
           swift -e '
           import Cocoa
-          let size = NSSize(width: 1024, height: 1024)
-          let image = NSImage(size: size)
-          image.lockFocus()
+
+          func savePNG(_ image: NSImage, to path: String) {
+              if let tiff = image.tiffRepresentation,
+                 let rep = NSBitmapImageRep(data: tiff),
+                 let png = rep.representation(using: .png, properties: [:]) {
+                  try! png.write(to: URL(fileURLWithPath: path))
+              }
+          }
+
+          // 1. App Icon
+          let iconSize = NSSize(width: 1024, height: 1024)
+          let iconImg = NSImage(size: iconSize)
+          iconImg.lockFocus()
           NSColor(red: 12/255, green: 12/255, blue: 14/255, alpha: 1).setFill()
-          NSRect(origin: .zero, size: size).fill()
+          NSRect(origin: .zero, size: iconSize).fill()
           NSColor.white.setStroke()
           for (r, w): (CGFloat, CGFloat) in [(390, 18), (270, 14), (150, 12)] {
               let path = NSBezierPath(ovalIn: NSRect(x: 512 - r, y: 512 - r, width: r * 2, height: r * 2))
@@ -78,28 +122,79 @@ jobs:
           arrow.line(to: NSPoint(x: 569, y: 470))
           arrow.close()
           arrow.fill()
-          image.unlockFocus()
-          if let tiff = image.tiffRepresentation,
-             let rep = NSBitmapImageRep(data: tiff),
-             let png = rep.representation(using: .png, properties: [:]) {
-              try! png.write(to: URL(fileURLWithPath: "Assets.xcassets/AppIcon.appiconset/icon.png"))
+          iconImg.unlockFocus()
+          savePNG(iconImg, to: "Assets.xcassets/AppIcon.appiconset/icon.png")
+
+          // 2. Huawei / Brovi 5G CPE Realistic Render
+          let rSize = NSSize(width: 600, height: 600)
+          let huaweiImg = NSImage(size: rSize)
+          huaweiImg.lockFocus()
+          let hBody = NSBezierPath(roundedRect: NSRect(x: 195, y: 60, width: 210, height: 470), xRadius: 95, yRadius: 95)
+          let hGrad = NSGradient(colors: [NSColor(white: 0.99, alpha: 1), NSColor(white: 0.91, alpha: 1), NSColor(white: 0.82, alpha: 1)])!
+          hGrad.draw(in: hBody, angle: 0)
+          NSColor(white: 0.72, alpha: 1).setStroke()
+          hBody.lineWidth = 3
+          hBody.stroke()
+          // Top dark cap
+          let hTop = NSBezierPath(ovalIn: NSRect(x: 205, y: 475, width: 190, height: 48))
+          NSColor(white: 0.88, alpha: 1).setFill()
+          hTop.fill()
+          // Green 5G LED strip
+          let hLed = NSBezierPath(roundedRect: NSRect(x: 294, y: 240, width: 12, height: 110), xRadius: 6, yRadius: 6)
+          NSColor(red: 0.08, green: 0.72, blue: 0.35, alpha: 1).setFill()
+          hLed.fill()
+          let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 34), .foregroundColor: NSColor(white: 0.25, alpha: 1)]
+          ("5G" as NSString).draw(at: NSPoint(x: 277, y: 375), withAttributes: attrs)
+          huaweiImg.unlockFocus()
+          savePNG(huaweiImg, to: "Assets.xcassets/router_huawei.imageset/router_huawei.png")
+
+          // 3. ZTE 5G CPE MC888 Realistic Render
+          let zteImg = NSImage(size: rSize)
+          zteImg.lockFocus()
+          let zBody = NSBezierPath(roundedRect: NSRect(x: 175, y: 70, width: 250, height: 450), xRadius: 56, yRadius: 56)
+          let zGrad = NSGradient(colors: [NSColor(white: 0.98, alpha: 1), NSColor(white: 0.89, alpha: 1), NSColor(white: 0.79, alpha: 1)])!
+          zGrad.draw(in: zBody, angle: -15)
+          NSColor(white: 0.70, alpha: 1).setStroke()
+          zBody.lineWidth = 3
+          zBody.stroke()
+          let zLed = NSBezierPath(roundedRect: NSRect(x: 295, y: 220, width: 10, height: 95), xRadius: 5, yRadius: 5)
+          NSColor(red: 0.0, green: 0.65, blue: 0.95, alpha: 1).setFill()
+          zLed.fill()
+          let zAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 30), .foregroundColor: NSColor(white: 0.3, alpha: 1)]
+          ("ZTE 5G" as NSString).draw(at: NSPoint(x: 248, y: 345), withAttributes: zAttrs)
+          zteImg.unlockFocus()
+          savePNG(zteImg, to: "Assets.xcassets/router_zte.imageset/router_zte.png")
+
+          // 4. Nokia FastMile 5G Realistic Render
+          let nokiaImg = NSImage(size: rSize)
+          nokiaImg.lockFocus()
+          let nBody = NSBezierPath(roundedRect: NSRect(x: 165, y: 80, width: 270, height: 430), xRadius: 85, yRadius: 85)
+          let nGrad = NSGradient(colors: [NSColor(white: 0.97, alpha: 1), NSColor(white: 0.87, alpha: 1), NSColor(white: 0.77, alpha: 1)])!
+          nGrad.draw(in: nBody, angle: 0)
+          NSColor(white: 0.68, alpha: 1).setStroke()
+          nBody.lineWidth = 3
+          nBody.stroke()
+          for (idx, col) in [NSColor.systemGreen, NSColor.systemGreen, NSColor.systemBlue].enumerated() {
+              col.setFill()
+              NSBezierPath(ovalIn: NSRect(x: 262 + idx * 30, y: 310, width: 16, height: 16)).fill()
           }
+          let nAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 30), .foregroundColor: NSColor(white: 0.25, alpha: 1)]
+          ("NOKIA" as NSString).draw(at: NSPoint(x: 250, y: 240), withAttributes: nAttrs)
+          nokiaImg.unlockFocus()
+          savePNG(nokiaImg, to: "Assets.xcassets/router_nokia.imageset/router_nokia.png")
           '
+
           cat << 'EOF' > Assets.xcassets/AppIcon.appiconset/Contents.json
-          {
-            "images" : [
-              {
-                "filename" : "icon.png",
-                "idiom" : "universal",
-                "platform" : "ios",
-                "size" : "1024x1024"
-              }
-            ],
-            "info" : {
-              "author" : "xcode",
-              "version" : 1
-            }
-          }
+          { "images" : [ { "filename" : "icon.png", "idiom" : "universal", "platform" : "ios", "size" : "1024x1024" } ], "info" : { "author" : "xcode", "version" : 1 } }
+          EOF
+          cat << 'EOF' > Assets.xcassets/router_huawei.imageset/Contents.json
+          { "images" : [ { "filename" : "router_huawei.png", "idiom" : "universal" } ], "info" : { "author" : "xcode", "version" : 1 } }
+          EOF
+          cat << 'EOF' > Assets.xcassets/router_zte.imageset/Contents.json
+          { "images" : [ { "filename" : "router_zte.png", "idiom" : "universal" } ], "info" : { "author" : "xcode", "version" : 1 } }
+          EOF
+          cat << 'EOF' > Assets.xcassets/router_nokia.imageset/Contents.json
+          { "images" : [ { "filename" : "router_nokia.png", "idiom" : "universal" } ], "info" : { "author" : "xcode", "version" : 1 } }
           EOF
 
       - name: Install XcodeGen & Generate Project
