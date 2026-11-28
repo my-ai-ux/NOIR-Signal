@@ -7,15 +7,10 @@ struct ServicesView: View {
     @State private var selectedServiceDetail: ServiceCatalogItem?
     @State private var activeServiceScreen: String?
     
-    let columns = [
-        GridItem(.flexible(), spacing: 14),
-        GridItem(.flexible(), spacing: 14)
-    ]
-    
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 24) {
                     // شريط حالة الاتصال المباشر بالراوتر
                     HStack(spacing: 10) {
                         Circle()
@@ -46,66 +41,53 @@ struct ServicesView: View {
                     .padding(14)
                     .liquidGlass(cornerRadius: 18, accent: appState.selectedTheme.color)
                     
-                    Text("جميع الخدمات")
-                        .font(.title3.bold())
-                    
-                    // شبكة الخدمات بأيقونات مصغرة احترافية
-                    LazyVGrid(columns: columns, spacing: 14) {
-                        ForEach(appState.allServicesCatalog) { item in
-                            Button {
-                                selectedServiceDetail = item
-                            } label: {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    HStack {
-                                        // أيقونة مصغرة للخدمة بنفس أسلوب الصورة
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .fill(
-                                                    LinearGradient(
-                                                        colors: item.gradientColors.map { Color(hex: $0) },
-                                                        startPoint: .topLeading,
-                                                        endPoint: .bottomTrailing
-                                                    )
-                                                )
-                                                .frame(width: 48, height: 48)
-                                            
-                                            Image(systemName: item.iconName)
-                                                .font(.title3.bold())
-                                                .foregroundStyle(.white)
-                                        }
-                                        
-                                        Spacer()
-                                        
-                                        if appState.isFavorite(item.id) {
-                                            Image(systemName: "star.fill")
-                                                .font(.caption)
-                                                .foregroundStyle(.yellow)
+                    // الأقسام الثلاثة بنفس ترتيب رسمتك: (الرواتر، فحص السرعة، انتينا)
+                    ForEach(ServiceCategory.allCases, id: \.self) { category in
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(category.rawValue)
+                                .font(.title3.bold())
+                            
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 14) {
+                                    ForEach(appState.allServicesCatalog.filter { $0.category == category }) { item in
+                                        Button {
+                                            selectedServiceDetail = item
+                                        } label: {
+                                            // الأيقونة والاسم فقط كما طلبت
+                                            VStack(spacing: 12) {
+                                                ZStack {
+                                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                                        .fill(
+                                                            LinearGradient(
+                                                                colors: item.gradientColors.map { Color(hex: $0) },
+                                                                startPoint: .topLeading,
+                                                                endPoint: .bottomTrailing
+                                                            )
+                                                        )
+                                                        .frame(width: 58, height: 58)
+                                                    
+                                                    Image(systemName: item.iconName)
+                                                        .font(.title2.bold())
+                                                        .foregroundStyle(.white)
+                                                }
+                                                
+                                                Text(item.title)
+                                                    .font(.caption.bold())
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(width: 118, height: 124)
+                                            .liquidGlass(cornerRadius: 20, accent: Color(hex: item.gradientColors[0]))
                                         }
                                     }
-                                    
-                                    Text(item.title)
-                                        .font(.subheadline.bold())
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    
-                                    Text(item.shortSubtitle)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
                                 }
-                                .padding(14)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .liquidGlass(cornerRadius: 20, accent: Color(hex: item.gradientColors[0]))
                             }
                         }
                     }
                 }
                 .padding()
-                .padding(.bottom, 90)
             }
             .navigationTitle("الخدمات")
-            // صفحة تعريف الخدمة (مطابقة للصورة الثانية بالضبط)
             .sheet(item: $selectedServiceDetail) { serviceItem in
                 ServiceDetailLandingSheet(service: serviceItem) {
                     selectedServiceDetail = nil
@@ -115,20 +97,21 @@ struct ServicesView: View {
                     }
                 }
             }
-            // فتح شاشة الخدمة الفعلية بعد الضغط على "استمرار"
             .sheet(item: Binding(
                 get: { activeServiceScreen.map { ActiveServiceID(id: $0) } },
                 set: { activeServiceScreen = $0?.id }
             )) { wrapper in
                 switch wrapper.id {
-                case "towers":
+                case "towers", "ar_camera":
                     NearbyTowersRadarView()
                 case "bands":
                     BandLockAndScannerSheet(networkEngine: networkEngine)
                 case "compass":
                     AntennaCompassView()
-                case "speedtest":
-                    DualSpeedtestSheet()
+                case "fast_test":
+                    SingleSpeedtestSheet(title: "FAST.com", urlString: "https://fast.com/ar/")
+                case "speedtest_ookla":
+                    SingleSpeedtestSheet(title: "Speedtest", urlString: "https://www.speedtest.net/ar")
                 case "devices":
                     ConnectedDevicesSheet()
                 default:
@@ -141,7 +124,6 @@ struct ServicesView: View {
 
 struct ActiveServiceID: Identifiable { let id: String }
 
-// صفحة تعريف الخدمة المطابقة للصورة الثانية (أيقونة + اسم + زر المفضلة + وصف + زر استمرار أخضر)
 struct ServiceDetailLandingSheet: View {
     @EnvironmentObject var appState: AppState
     let service: ServiceCatalogItem
@@ -154,7 +136,6 @@ struct ServiceDetailLandingSheet: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            // الخلفية العلوية المتدرجة مع أزرار الرجوع والمشاركة
             ZStack(alignment: .top) {
                 LinearGradient(
                     colors: [
@@ -193,7 +174,6 @@ struct ServiceDetailLandingSheet: View {
                     
                     Spacer().frame(height: 16)
                     
-                    // أيقونة الخدمة في المنتصف
                     ZStack {
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .fill(
@@ -211,12 +191,10 @@ struct ServiceDetailLandingSheet: View {
                             .foregroundStyle(.white)
                     }
                     
-                    // اسم الخدمة
                     Text(service.title)
                         .font(.title2.bold())
                         .foregroundStyle(.primary)
                     
-                    // كبسولة الإضافة إلى مركز المفضلة
                     Button {
                         withAnimation(.spring()) {
                             appState.toggleFavorite(service.id)
@@ -225,7 +203,7 @@ struct ServiceDetailLandingSheet: View {
                         HStack(spacing: 8) {
                             Image(systemName: isFav ? "checkmark" : "plus")
                                 .font(.subheadline.bold())
-                            Text(isFav ? "تمت الإضافة إلى مركز المفضلة" : "إضافة إلى مركز المفضلة")
+                            Text(isFav ? "تمت الإضافة إلى المفضلة" : "إضافة إلى المفضلة")
                                 .font(.subheadline.bold())
                         }
                         .foregroundStyle(.primary)
@@ -239,7 +217,6 @@ struct ServiceDetailLandingSheet: View {
             Divider()
                 .padding(.vertical, 16)
             
-            // قسم الوصف الترحيبي
             VStack(alignment: .leading, spacing: 10) {
                 Text("أهلاً بك في خدمة \(service.title)!")
                     .font(.headline.bold())
@@ -253,7 +230,6 @@ struct ServiceDetailLandingSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24)
             
-            // زر استمرار الأخضر العريض مطابق للصورة الثانية
             Button(action: onContinue) {
                 Text("استمرار")
                     .font(.headline.bold())
@@ -269,6 +245,36 @@ struct ServiceDetailLandingSheet: View {
         }
         .background(Color(.systemBackground))
     }
+}
+
+struct SingleSpeedtestSheet: View {
+    let title: String
+    let urlString: String
+    @Environment(\.dismiss) var dismiss
+    
+    var body: some View {
+        NavigationStack {
+            WebViewWrapper(url: URL(string: urlString)!)
+                .ignoresSafeArea(edges: .bottom)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("إغلاق") { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
+struct WebViewWrapper: UIViewRepresentable {
+    let url: URL
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView()
+        webView.load(URLRequest(url: url))
+        return webView
+    }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
 struct BandLockAndScannerSheet: View {
@@ -343,44 +349,6 @@ struct BandLockAndScannerSheet: View {
             }
         }
     }
-}
-
-struct DualSpeedtestSheet: View {
-    @Environment(\.dismiss) var dismiss
-    @State private var provider = 0
-    
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                Picker("المزود", selection: $provider) {
-                    Text("FAST.com").tag(0)
-                    Text("Speedtest").tag(1)
-                }
-                .pickerStyle(.segmented)
-                .padding()
-                
-                WebViewWrapper(url: URL(string: provider == 0 ? "https://fast.com/ar/" : "https://www.speedtest.net/ar")!)
-                    .ignoresSafeArea(edges: .bottom)
-            }
-            .navigationTitle("فحص السرعة")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("إغلاق") { dismiss() }
-                }
-            }
-        }
-    }
-}
-
-struct WebViewWrapper: UIViewRepresentable {
-    let url: URL
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView()
-        webView.load(URLRequest(url: url))
-        return webView
-    }
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
 struct MetricBox: View {
@@ -474,8 +442,11 @@ struct FullRouterSettingsSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("حفظ") { dismiss() }
-                        .bold()
+                    Button("حفظ") {
+                        appState.recordModification("تغيير إعدادات الشبكة والواي فاي")
+                        dismiss()
+                    }
+                    .bold()
                 }
             }
         }
