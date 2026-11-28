@@ -67,3 +67,35 @@ extension Color {
         self.init(red: r, green: g, blue: b)
     }
 }
+
+// تعديل موحد لتأثير الزجاج السائل iOS 27 Liquid Glass
+struct LiquidGlassModifier: ViewModifier {
+    var cornerRadius: CGFloat = 24
+    var accent: Color = .cyan
+    var isHighlighted: Bool = false
+    
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: isHighlighted
+                                ? [Color(hex: "#00A8FF"), Color(hex: "#00D2FF").opacity(0.6), Color(hex: "#00A8FF")]
+                                : [.white.opacity(0.42), .white.opacity(0.08), accent.opacity(0.28)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: isHighlighted ? 2.2 : 1
+                    )
+            )
+            .shadow(color: isHighlighted ? Color(hex: "#00A8FF").opacity(0.35) : .black.opacity(0.14), radius: 14, y: 6)
+    }
+}
+
+extension View {
+    func liquidGlass(cornerRadius: CGFloat = 24, accent: Color = .cyan, isHighlighted: Bool = false) -> some View {
+        modifier(LiquidGlassModifier(cornerRadius: cornerRadius, accent: accent, isHighlighted: isHighlighted))
+    }
+}
