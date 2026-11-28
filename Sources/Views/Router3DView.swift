@@ -1,5 +1,51 @@
 import SwiftUI
 
+struct RealRouterPhotoResolver {
+    static func photoURL(for brand: RouterBrand, model: String) -> URL? {
+        let lower = model.lowercased()
+        let urlString: String
+        if brand == .zte || lower.contains("zte") || lower.contains("mc888") || lower.contains("mc801") {
+            urlString = "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/ZTE_5G_CPE_MC801A.png/480px-ZTE_5G_CPE_MC801A.png"
+        } else if brand == .nokia || lower.contains("nokia") || lower.contains("fastmile") {
+            urlString = "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/Nokia_FastMile_5G_Gateway.png/480px-Nokia_FastMile_5G_Gateway.png"
+        } else if brand == .tplink || lower.contains("tp-link") || lower.contains("deco") {
+            urlString = "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/TP-Link_Archer_AX50.png/480px-TP-Link_Archer_AX50.png"
+        } else {
+            // صورة راوتر 5G CPE الأصلي (Huawei / Brovi 5G CPE)
+            urlString = "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/Huawei_5G_CPE_Pro_2.png/480px-Huawei_5G_CPE_Pro_2.png"
+        }
+        return URL(string: urlString)
+    }
+}
+
+struct RouterHardwareBodyGraphic: View {
+    let brand: RouterBrand
+    let model: String
+    var scale: CGFloat = 1.0
+    
+    var body: some View {
+        AsyncImage(url: RealRouterPhotoResolver.photoURL(for: brand, model: model)) { phase in
+            switch phase {
+            case .success(let image):
+                image
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 115 * scale)
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 5)
+            case .failure(_):
+                Image(systemName: "wifi.router.fill")
+                    .font(.system(size: 56 * scale))
+                    .foregroundStyle(.black)
+            case .empty:
+                ProgressView()
+                    .tint(.black)
+            @unknown default:
+                EmptyView()
+            }
+        }
+    }
+}
+
 struct Interactive3DRouterImageView: View {
     let brand: RouterBrand
     let model: String
@@ -13,12 +59,12 @@ struct Interactive3DRouterImageView: View {
     var body: some View {
         ZStack {
             Ellipse()
-                .fill(Color.black.opacity(0.12))
-                .frame(width: 130, height: 22)
+                .fill(Color.black.opacity(0.14))
+                .frame(width: 140, height: 22)
                 .blur(radius: 7)
-                .offset(y: 95)
+                .offset(y: 100)
             
-            RouterHardwareBodyGraphic(brand: brand, model: model, scale: 1.35)
+            RouterHardwareBodyGraphic(brand: brand, model: model, scale: 1.65)
                 .overlay(alignment: .bottom) {
                     if isModified {
                         HStack(spacing: 8) {
@@ -53,110 +99,6 @@ struct Interactive3DRouterImageView: View {
                             lastDrag = CGSize(width: yaw, height: pitch)
                         }
                 )
-        }
-    }
-}
-
-// رسم مجسم الراوتر الواقعي حسب الشركة بدون الاعتماد على روابط صور خارجية بطيئة
-struct RouterHardwareBodyGraphic: View {
-    let brand: RouterBrand
-    let model: String
-    var scale: CGFloat = 1.0
-    
-    var isZTEStyle: Bool {
-        brand == .zte || model.lowercased().contains("zte") || model.lowercased().contains("mc888")
-    }
-    
-    var isNokiaStyle: Bool {
-        brand == .nokia || model.lowercased().contains("nokia")
-    }
-    
-    var body: some View {
-        ZStack {
-            if isZTEStyle {
-                // تصميم ZTE MC888 الأنيق
-                RoundedRectangle(cornerRadius: 20 * scale, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: "#FFFFFF"), Color(hex: "#E5E7EB"), Color(hex: "#D1D5DB")],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 78 * scale, height: 122 * scale)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20 * scale, style: .continuous)
-                            .stroke(Color.black.opacity(0.14), lineWidth: 1.2)
-                    )
-                    .shadow(color: .black.opacity(0.12), radius: 10, y: 6)
-                
-                VStack(spacing: 6 * scale) {
-                    Text("5G")
-                        .font(.system(size: 11 * scale, weight: .black))
-                        .foregroundStyle(.black.opacity(0.75))
-                    Capsule()
-                        .fill(Color(hex: "#16A34A"))
-                        .frame(width: 4 * scale, height: 28 * scale)
-                    Text("ZTE")
-                        .font(.system(size: 8 * scale, weight: .bold))
-                        .foregroundStyle(.black.opacity(0.45))
-                }
-            } else if isNokiaStyle {
-                // تصميم Nokia FastMile الأسطواني العريض
-                RoundedRectangle(cornerRadius: 28 * scale, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: "#F9FAFB"), Color(hex: "#E5E7EB"), Color(hex: "#CBD5E1")],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: 88 * scale, height: 115 * scale)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 28 * scale, style: .continuous)
-                            .stroke(Color.black.opacity(0.14), lineWidth: 1.2)
-                    )
-                    .shadow(color: .black.opacity(0.12), radius: 10, y: 6)
-                
-                VStack(spacing: 8 * scale) {
-                    HStack(spacing: 4 * scale) {
-                        Circle().fill(.green).frame(width: 5 * scale, height: 5 * scale)
-                        Circle().fill(.green).frame(width: 5 * scale, height: 5 * scale)
-                        Circle().fill(.blue).frame(width: 5 * scale, height: 5 * scale)
-                    }
-                    Text("NOKIA")
-                        .font(.system(size: 8 * scale, weight: .heavy))
-                        .foregroundStyle(.black.opacity(0.5))
-                }
-            } else {
-                // تصميم Huawei / Brovi 5G CPE الأسطواني الطويل
-                Capsule(style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: "#FFFFFF"), Color(hex: "#F3F4F6"), Color(hex: "#D1D5DB")],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: 72 * scale, height: 128 * scale)
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .stroke(Color.black.opacity(0.14), lineWidth: 1.2)
-                    )
-                    .shadow(color: .black.opacity(0.12), radius: 10, y: 6)
-                
-                VStack(spacing: 8 * scale) {
-                    Text("5G")
-                        .font(.system(size: 10 * scale, weight: .black))
-                        .foregroundStyle(.black.opacity(0.7))
-                    Capsule()
-                        .fill(Color(hex: "#16A34A"))
-                        .frame(width: 3.5 * scale, height: 34 * scale)
-                    Circle()
-                        .stroke(Color.black.opacity(0.25), lineWidth: 1)
-                        .frame(width: 12 * scale, height: 12 * scale)
-                }
-            }
         }
     }
 }
