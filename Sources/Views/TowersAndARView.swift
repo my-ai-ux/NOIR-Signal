@@ -3,14 +3,25 @@ import MapKit
 import CoreLocation
 import AVFoundation
 
+struct CarrierSignalSummary: Identifiable {
+    let id = UUID()
+    let group: SaudiCarrierGroup
+    let rsrp: Int
+    let sinr: Int
+    let loadPercent: Int
+    let barsCount: Int      // من 1 إلى 4 شرطات لأيقونة الأبراج
+    let isBestInArea: Bool
+}
+
 struct CellTowerInfo: Identifiable {
     let id = UUID()
     let name: String
-    let operatorName: String
+    let carrierGroup: SaudiCarrierGroup
+    let subCarrierNote: String
     let tech: String
     let coordinate: CLLocationCoordinate2D
     let distanceMeters: Int
-    let loadPercent: Int          // نسبة الازدحام على البرج
+    let loadPercent: Int
     let estimatedSINR: Int
     let bearingDegrees: Double
     
@@ -20,9 +31,9 @@ struct CellTowerInfo: Identifiable {
     
     var recommendationText: String {
         if loadPercent >= 75 {
-            return "مزدحم جداً (\(loadPercent)%) — لا ينصح بتوجيه الانتينا عليه"
+            return "مزدحم (\(loadPercent)%) — ما يستاهل توجه عليه"
         } else if isWorthPointing {
-            return "ممتاز ويستاهل التوجيه! (ضغط خفيف \(loadPercent)%)"
+            return "الزين في موقعك! (ضغط خفيف \(loadPercent)%)"
         } else {
             return "متوسط — يصلح كخيار بديل (\(loadPercent)%)"
         }
@@ -32,7 +43,7 @@ struct CellTowerInfo: Identifiable {
 class CompassAndAudioManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let locationManager = CLLocationManager()
     @Published var heading: Double = 0.0
-    @Published var userCoordinate = CLLocationCoordinate2D(latitude: 26.3260, longitude: 43.9750)
+    @Published var userCoordinate = CLLocationCoordinate2D(latitude: 25.8694, longitude: 43.4973)
     @Published var isSoundEnabled: Bool = false {
         didSet {
             if isSoundEnabled { startBeepLoop() } else { stopBeepLoop() }
@@ -67,7 +78,6 @@ class CompassAndAudioManager: NSObject, ObservableObject, CLLocationManagerDeleg
     
     func startBeepLoop() {
         stopBeepLoop()
-        // تتسارع النبضات الصوتية كل ما ارتفع الـ SINR
         let interval = max(0.18, 1.2 - (Double(max(0, min(currentSINR, 30))) * 0.033))
         beepTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             guard let self = self, self.isSoundEnabled else { return }
@@ -85,59 +95,79 @@ class CompassAndAudioManager: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 }
 
+// أيقونة شرطات الأبراج الديناميكية لكل شركة اتصالات
+struct SignalBarsIcon: View {
+    let bars: Int
+    let color: Color
+    
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2.5) {
+            ForEach(1...4, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(index <= bars ? color : Color.secondary.opacity(0.25))
+                    .frame(width: 4, height: CGFloat(index * 4 + 3))
+            }
+        }
+    }
+}
+
 struct NearbyTowersRadarView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var tracker = CompassAndAudioManager()
     @Environment(\.dismiss) var dismiss
+    @State private var selectedFilter: SaudiCarrierGroup? = nil
     @State private var selectedTower: CellTowerInfo?
     @State private var showARCamera = false
     @State private var cameraPosition: MapCameraPosition = .userLocation(fallback: .automatic)
     
-    // قائمة الأبراج القريبة مع تحليل الازدحام والجدوى
+    // تقييم الشركات الثلاث والتابعين لها + أيقونة الأبراج لكل شركة
+    let carrierSummaries: [CarrierSignalSummary] = [
+        CarrierSignalSummary(group: .zain, rsrp: -76, sinr: 25, loadPercent: 26, barsCount: 4, isBestInArea: true),
+        CarrierSignalSummary(group: .stc, rsrp: -81, sinr: 21, loadPercent: 44, barsCount: 3, isBestInArea: false),
+        CarrierSignalSummary(group: .mobily, rsrp: -89, sinr: 15, loadPercent: 68, barsCount: 2, isBestInArea: false)
+    ]
+    
     var nearbyTowers: [CellTowerInfo] {
         let base = tracker.userCoordinate
-        return [
+        let all = [
             CellTowerInfo(
-                name: "برج STC 5G N78 الرئيسي",
-                operatorName: "STC",
-                tech: "5G SA/NSA (N78 + B3)",
-                coordinate: CLLocationCoordinate2D(latitude: base.latitude + 0.0045, longitude: base.longitude + 0.0032),
-                distanceMeters: 540,
-                loadPercent: 28,
+                name: "برج زين / ياقوت 5G N78",
+                carrierGroup: .zain,
+                subCarrierNote: "يشمل: زين + ياقوت (Yaqoot)",
+                tech: "5G N78 + B3 + B1",
+                coordinate: CLLocationCoordinate2D(latitude: base.latitude + 0.0042, longitude: base.longitude + 0.0031),
+                distanceMeters: 490,
+                loadPercent: 26,
                 estimatedSINR: 25,
                 bearingDegrees: 38
             ),
             CellTowerInfo(
-                name: "برج STC الحي الشرقي",
-                operatorName: "STC",
-                tech: "5G + 4G (N78 + B1)",
-                coordinate: CLLocationCoordinate2D(latitude: base.latitude - 0.0030, longitude: base.longitude + 0.0050),
-                distanceMeters: 620,
-                loadPercent: 84,
-                estimatedSINR: 14,
+                name: "برج STC / جوّي 5G N78",
+                carrierGroup: .stc,
+                subCarrierNote: "يشمل: STC + جوّي + فيرجن + ليبارا",
+                tech: "5G SA/NSA (N78 + B3)",
+                coordinate: CLLocationCoordinate2D(latitude: base.latitude - 0.0032, longitude: base.longitude + 0.0048),
+                distanceMeters: 610,
+                loadPercent: 44,
+                estimatedSINR: 21,
                 bearingDegrees: 122
             ),
             CellTowerInfo(
-                name: "برج موبايلي 5G",
-                operatorName: "Mobily",
+                name: "برج موبايلي / سلام 5G",
+                carrierGroup: .mobily,
+                subCarrierNote: "يشمل: موبايلي + سلام + ريد بُل",
                 tech: "5G N78",
-                coordinate: CLLocationCoordinate2D(latitude: base.latitude + 0.0020, longitude: base.longitude - 0.0065),
-                distanceMeters: 710,
-                loadPercent: 41,
-                estimatedSINR: 22,
+                coordinate: CLLocationCoordinate2D(latitude: base.latitude + 0.0021, longitude: base.longitude - 0.0062),
+                distanceMeters: 740,
+                loadPercent: 68,
+                estimatedSINR: 15,
                 bearingDegrees: 288
-            ),
-            CellTowerInfo(
-                name: "برج زين 5G",
-                operatorName: "Zain",
-                tech: "5G N78 + N41",
-                coordinate: CLLocationCoordinate2D(latitude: base.latitude - 0.0055, longitude: base.longitude - 0.0025),
-                distanceMeters: 680,
-                loadPercent: 35,
-                estimatedSINR: 23,
-                bearingDegrees: 205
             )
         ]
+        if let filter = selectedFilter {
+            return all.filter { $0.carrierGroup == filter }
+        }
+        return all
     }
     
     var body: some View {
@@ -150,15 +180,16 @@ struct NearbyTowersRadarView: View {
                             Button {
                                 selectedTower = tower
                             } label: {
-                                VStack(spacing: 2) {
+                                VStack(spacing: 3) {
                                     Image(systemName: "antenna.radiowaves.left.and.right")
                                         .font(.headline)
                                         .foregroundStyle(.white)
                                         .padding(10)
-                                        .background(tower.isWorthPointing ? Color.green : Color.red)
+                                        .background(tower.carrierGroup.brandColor)
                                         .clipShape(Circle())
+                                        .overlay(Circle().stroke(.white, lineWidth: 2))
                                         .shadow(radius: 4)
-                                    Text("\(tower.distanceMeters)م")
+                                    Text("\(tower.carrierGroup.rawValue) • \(tower.distanceMeters)م")
                                         .font(.caption2.bold())
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
@@ -171,35 +202,98 @@ struct NearbyTowersRadarView: View {
                 }
                 .ignoresSafeArea(edges: .bottom)
                 
-                // شريط البوصلة المدمج + زر الكاميرا AR فوق الخريطة
-                HStack(spacing: 12) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "location.north.fill")
-                            .rotationEffect(.degrees(-tracker.heading))
-                            .foregroundStyle(appState.selectedTheme.color)
-                        Text("البوصلة: \(Int(tracker.heading))°")
-                            .font(.subheadline.bold())
+                VStack(spacing: 10) {
+                    // شريط البوصلة + زر الكاميرا AR
+                    HStack(spacing: 10) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "location.north.fill")
+                                .rotationEffect(.degrees(-tracker.heading))
+                                .foregroundStyle(appState.currentCarrierColor)
+                            Text("البوصلة: \(Int(tracker.heading))°")
+                                .font(.caption.bold())
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        
+                        Spacer()
+                        
+                        Button {
+                            showARCamera = true
+                        } label: {
+                            Label("كاميرا البرج AR", systemImage: "camera.viewfinder")
+                                .font(.caption.bold())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(appState.currentCarrierColor.gradient, in: Capsule())
+                        }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(.ultraThinMaterial, in: Capsule())
                     
-                    Spacer()
-                    
-                    Button {
-                        showARCamera = true
-                    } label: {
-                        Label("كاميرا البرج AR", systemImage: "camera.viewfinder")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(appState.selectedTheme.color.gradient, in: Capsule())
+                    // بطاقات الشركات الثلاث + التابعين + أيقونة الأبراج + وش الزين
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(carrierSummaries) { summary in
+                                let isCurrentConnected = appState.signal.carrierInfo.group == summary.group
+                                Button {
+                                    selectedFilter = (selectedFilter == summary.group) ? nil : summary.group
+                                    if let match = nearbyTowers.first(where: { $0.carrierGroup == summary.group }) {
+                                        selectedTower = match
+                                    }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        HStack {
+                                            Text(summary.group.rawValue)
+                                                .font(.subheadline.bold())
+                                                .foregroundStyle(summary.group.brandColor)
+                                            Spacer()
+                                            // أيقونة الأبراج حسب قوة كل شبكة
+                                            SignalBarsIcon(bars: summary.barsCount, color: summary.group.brandColor)
+                                        }
+                                        
+                                        // التابعين تحت كل شركة
+                                        Text("التابعين: \(summary.group.subBrands.joined(separator: "، "))")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                        
+                                        HStack(spacing: 6) {
+                                            if summary.isBestInArea {
+                                                Text("★ الزين في موقعك")
+                                                    .font(.caption2.bold())
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 2)
+                                                    .background(.green.opacity(0.2))
+                                                    .foregroundStyle(.green)
+                                                    .clipShape(Capsule())
+                                            }
+                                            if isCurrentConnected {
+                                                Text("شابك عليه")
+                                                    .font(.caption2.bold())
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 2)
+                                                    .background(summary.group.brandColor.opacity(0.22))
+                                                    .foregroundStyle(summary.group.brandColor)
+                                                    .clipShape(Capsule())
+                                            }
+                                        }
+                                    }
+                                    .padding(10)
+                                    .frame(width: 215)
+                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16)
+                                            .stroke(isCurrentConnected ? summary.group.brandColor : Color.white.opacity(0.2), lineWidth: isCurrentConnected ? 2 : 1)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                .padding()
+                .padding(.horizontal)
+                .padding(.top, 8)
                 
-                // بطاقة تحليل البرج المختار (هل يستاهل التوجيه + الازدحام)
+                // بطاقة تفاصيل البرج المختار أسفل الخريطة
                 if let tower = selectedTower ?? nearbyTowers.first {
                     VStack {
                         Spacer()
@@ -208,7 +302,11 @@ struct NearbyTowersRadarView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(tower.name)
                                         .font(.headline)
-                                    Text("\(tower.tech) • المسافة \(tower.distanceMeters) متر • زاوية \(Int(tower.bearingDegrees))°")
+                                        .foregroundStyle(tower.carrierGroup.brandColor)
+                                    Text(tower.subCarrierNote)
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.secondary)
+                                    Text("\(tower.tech) • المسافة \(tower.distanceMeters)م • زاوية \(Int(tower.bearingDegrees))°")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -234,22 +332,22 @@ struct NearbyTowersRadarView: View {
                                 selectedTower = tower
                                 showARCamera = true
                             } label: {
-                                Label("توجيه الانتينا بالكاميرا نحو هذا البرج", systemImage: "viewfinder")
+                                Label("افتح الكاميرا لتحديد مكان البرج AR", systemImage: "viewfinder")
                                     .font(.subheadline.bold())
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
-                                    .background(appState.selectedTheme.color)
+                                    .background(tower.carrierGroup.brandColor)
                                     .foregroundStyle(.white)
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
                         }
                         .padding()
-                        .liquidGlass(cornerRadius: 24, accent: appState.selectedTheme.color)
+                        .liquidGlass(cornerRadius: 24, accent: tower.carrierGroup.brandColor)
                         .padding()
                     }
                 }
             }
-            .navigationTitle("الأبراج القريبة والازدحام")
+            .navigationTitle("الأبراج والشبكات")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -260,14 +358,13 @@ struct NearbyTowersRadarView: View {
                 ARTowerCameraView(
                     targetTower: selectedTower ?? nearbyTowers[0],
                     tracker: tracker,
-                    accent: appState.selectedTheme.color
+                    accent: (selectedTower ?? nearbyTowers[0]).carrierGroup.brandColor
                 )
             }
         }
     }
 }
 
-// شاشة توجيه الكاميرا للبرج (AR) + أيقونة تفعيل/إيقاف الصوت
 struct ARTowerCameraView: View {
     let targetTower: CellTowerInfo
     @ObservedObject var tracker: CompassAndAudioManager
@@ -275,8 +372,7 @@ struct ARTowerCameraView: View {
     @Environment(\.dismiss) var dismiss
     
     var angleDifference: Double {
-        let diff = (targetTower.bearingDegrees - tracker.heading + 540).truncatingRemainder(dividingBy: 360) - 180
-        return diff
+        (targetTower.bearingDegrees - tracker.heading + 540).truncatingRemainder(dividingBy: 360) - 180
     }
     
     var isAligned: Bool {
@@ -288,7 +384,6 @@ struct ARTowerCameraView: View {
             CameraPreviewView()
                 .ignoresSafeArea()
             
-            // طبقة التوجيه البصري فوق الكاميرا
             VStack {
                 HStack {
                     Button {
@@ -304,7 +399,6 @@ struct ARTowerCameraView: View {
                     
                     Spacer()
                     
-                    // أيقونة الصوت: تشتغل عند التفعيل وتطفى عند الإلغاء
                     Button {
                         tracker.isSoundEnabled.toggle()
                     } label: {
@@ -323,27 +417,29 @@ struct ARTowerCameraView: View {
                 
                 Spacer()
                 
-                // مؤشر البرج في السماء داخل الكاميرا
                 VStack(spacing: 12) {
                     ZStack {
                         Circle()
                             .stroke(isAligned ? Color.green : accent, lineWidth: 4)
-                            .frame(width: 140, height: 140)
+                            .frame(width: 150, height: 150)
                         
                         VStack(spacing: 4) {
                             Image(systemName: "antenna.radiowaves.left.and.right")
-                                .font(.system(size: 40))
+                                .font(.system(size: 42))
                                 .foregroundStyle(isAligned ? .green : .white)
-                            Text(targetTower.operatorName)
+                            Text(targetTower.carrierGroup.rawValue)
                                 .font(.caption.bold())
                                 .foregroundStyle(.white)
+                            Text(targetTower.subCarrierNote)
+                                .font(.system(size: 9))
+                                .foregroundStyle(.white.opacity(0.85))
                         }
                     }
                     .offset(x: CGFloat(max(-130, min(130, angleDifference * 2.5))))
                     .animation(.easeOut(duration: 0.15), value: angleDifference)
                     
                     Text(isAligned
-                         ? "ممتاز! الانتينا موجهة على البرج تماماً"
+                         ? "ممتاز! موجه على البرج تماماً"
                          : (angleDifference > 0 ? "لف يمين \(Int(abs(angleDifference)))°" : "لف يسار \(Int(abs(angleDifference)))°"))
                         .font(.headline.bold())
                         .foregroundStyle(.white)
@@ -354,10 +450,9 @@ struct ARTowerCameraView: View {
                 
                 Spacer()
                 
-                // قراءات الإشارة الحية أسفل الكاميرا
                 HStack(spacing: 16) {
                     VStack {
-                        Text("البرج").font(.caption2).foregroundStyle(.white.opacity(0.7))
+                        Text("المسافة").font(.caption2).foregroundStyle(.white.opacity(0.7))
                         Text("\(targetTower.distanceMeters)م").font(.headline.bold()).foregroundStyle(.white)
                     }
                     Divider().frame(height: 28).background(.white.opacity(0.4))
@@ -417,18 +512,18 @@ struct AntennaCompassView: View {
                 
                 ZStack {
                     Circle()
-                        .stroke(appState.selectedTheme.color.opacity(0.25), lineWidth: 16)
+                        .stroke(appState.currentCarrierColor.opacity(0.25), lineWidth: 16)
                         .frame(width: 220, height: 220)
                     
                     Image(systemName: "location.north.fill")
                         .font(.system(size: 72))
-                        .foregroundStyle(appState.selectedTheme.color)
+                        .foregroundStyle(appState.currentCarrierColor)
                         .rotationEffect(.degrees(-tracker.heading))
                 }
                 
                 HStack(spacing: 16) {
                     MetricBox(label: "SINR", value: "\(appState.signal.sinr) dB", color: .green)
-                    MetricBox(label: "RSRP", value: "\(appState.signal.rsrp) dBm", color: appState.selectedTheme.color)
+                    MetricBox(label: "RSRP", value: "\(appState.signal.rsrp) dBm", color: appState.currentCarrierColor)
                     MetricBox(label: "RSRQ", value: "\(appState.signal.rsrq) dB", color: .orange)
                 }
                 .padding(.horizontal)
@@ -445,7 +540,7 @@ struct AntennaCompassView: View {
                         tracker.isSoundEnabled.toggle()
                     } label: {
                         Image(systemName: tracker.isSoundEnabled ? "speaker.wave.3.fill" : "speaker.slash.fill")
-                            .foregroundStyle(tracker.isSoundEnabled ? appState.selectedTheme.color : .secondary)
+                            .foregroundStyle(tracker.isSoundEnabled ? appState.currentCarrierColor : .secondary)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
