@@ -33,9 +33,9 @@ struct CellTowerInfo: Identifiable {
         if loadPercent >= 75 {
             return "مزدحم (\(loadPercent)%) — ما يستاهل توجه عليه"
         } else if isWorthPointing {
-            return "الزين في موقعك! (ضغط خفيف \(loadPercent)%)"
+            return "الأنسب في موقعك (ضغط منخفض \(loadPercent)%)"
         } else {
-            return "متوسط — يصلح كخيار بديل (\(loadPercent)%)"
+            return "متوسط — خيار بديل (\(loadPercent)%)"
         }
     }
 }
@@ -43,7 +43,7 @@ struct CellTowerInfo: Identifiable {
 class CompassAndAudioManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let locationManager = CLLocationManager()
     @Published var heading: Double = 0.0
-    @Published var userCoordinate = CLLocationCoordinate2D(latitude: 26.3260, longitude: 43.9750)
+    @Published var userCoordinate = CLLocationCoordinate2D(latitude: 25.8694, longitude: 43.4973)
     @Published var isSoundEnabled: Bool = false {
         didSet {
             if isSoundEnabled { startBeepLoop() } else { stopBeepLoop() }
@@ -171,189 +171,221 @@ struct NearbyTowersRadarView: View {
     var body: some View {
         NavigationStack {
             ZStack(alignment: .top) {
-                Map(position: $cameraPosition) {
-                    UserAnnotation()
-                    ForEach(nearbyTowers) { tower in
-                        Annotation(tower.name, coordinate: tower.coordinate) {
-                            Button {
-                                selectedTower = tower
-                            } label: {
-                                VStack(spacing: 3) {
-                                    Image(systemName: "antenna.radiowaves.left.and.right")
-                                        .font(.headline)
-                                        .foregroundStyle(.white)
-                                        .padding(10)
-                                        .background(tower.carrierGroup.brandColor)
-                                        .clipShape(Circle())
-                                        .overlay(Circle().stroke(.white, lineWidth: 2))
-                                        .shadow(radius: 4)
-                                    Text("\(tower.carrierGroup.rawValue) • \(tower.distanceMeters)م")
-                                        .font(.caption2.bold())
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(.ultraThinMaterial)
-                                        .clipShape(Capsule())
-                                }
-                            }
-                        }
-                    }
-                }
-                .ignoresSafeArea(edges: .bottom)
-                
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "location.north.fill")
-                                .rotationEffect(.degrees(-tracker.heading))
-                                .foregroundStyle(appState.currentCarrierColor)
-                            Text("البوصلة: \(Int(tracker.heading))°")
-                                .font(.caption.bold())
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        
-                        Spacer()
-                        
-                        Button {
-                            showARCamera = true
-                        } label: {
-                            Label("كاميرا البرج AR", systemImage: "camera.viewfinder")
-                                .font(.caption.bold())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(appState.currentCarrierColor.gradient, in: Capsule())
-                        }
-                    }
-                    
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(carrierSummaries) { summary in
-                                let isCurrentConnected = appState.signal.carrierInfo.group == summary.group
-                                Button {
-                                    selectedFilter = (selectedFilter == summary.group) ? nil : summary.group
-                                    if let match = nearbyTowers.first(where: { $0.carrierGroup == summary.group }) {
-                                        selectedTower = match
-                                    }
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        HStack {
-                                            Text(summary.group.rawValue)
-                                                .font(.subheadline.bold())
-                                                .foregroundStyle(summary.group.brandColor)
-                                            Spacer()
-                                            SignalBarsIcon(bars: summary.barsCount, color: summary.group.brandColor)
-                                        }
-                                        
-                                        Text("التابعين: \(summary.group.subBrands.joined(separator: "، "))")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                        
-                                        HStack(spacing: 6) {
-                                            if summary.isBestInArea {
-                                                Text("★ الزين في موقعك")
-                                                    .font(.caption2.bold())
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
-                                                    .background(.green.opacity(0.2))
-                                                    .foregroundStyle(.green)
-                                                    .clipShape(Capsule())
-                                            }
-                                            if isCurrentConnected {
-                                                Text("شابك عليه")
-                                                    .font(.caption2.bold())
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
-                                                    .background(summary.group.brandColor.opacity(0.22))
-                                                    .foregroundStyle(summary.group.brandColor)
-                                                    .clipShape(Capsule())
-                                            }
-                                        }
-                                    }
-                                    .padding(10)
-                                    .frame(width: 215)
-                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16)
-                                            .stroke(isCurrentConnected ? summary.group.brandColor : Color.white.opacity(0.2), lineWidth: isCurrentConnected ? 2 : 1)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.top, 8)
-                
-                if let tower = selectedTower ?? nearbyTowers.first {
-                    VStack {
-                        Spacer()
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(tower.name)
-                                        .font(.headline)
-                                        .foregroundStyle(tower.carrierGroup.brandColor)
-                                    Text(tower.subCarrierNote)
-                                        .font(.caption2.bold())
-                                        .foregroundStyle(.secondary)
-                                    Text("\(tower.tech) • المسافة \(tower.distanceMeters)م • زاوية \(Int(tower.bearingDegrees))°")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text("الازدحام \(tower.loadPercent)%")
-                                    .font(.caption.bold())
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background((tower.isWorthPointing ? Color.green : Color.red).opacity(0.2))
-                                    .foregroundStyle(tower.isWorthPointing ? .green : .red)
-                                    .clipShape(Capsule())
-                            }
-                            
-                            HStack {
-                                Image(systemName: tower.isWorthPointing ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                    .foregroundStyle(tower.isWorthPointing ? .green : .orange)
-                                Text(tower.recommendationText)
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(tower.isWorthPointing ? .green : .orange)
-                            }
-                            
-                            Button {
-                                selectedTower = tower
-                                showARCamera = true
-                            } label: {
-                                Label("افتح الكاميرا لتحديد مكان البرج AR", systemImage: "viewfinder")
-                                    .font(.subheadline.bold())
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .background(tower.carrierGroup.brandColor)
-                                    .foregroundStyle(.white)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                            }
-                        }
-                        .padding()
-                        .liquidGlass(cornerRadius: 24, accent: tower.carrierGroup.brandColor)
-                        .padding()
-                    }
-                }
+                mapLayer
+                topControlsLayer
+                bottomTowerCardLayer
             }
             .navigationTitle("الأبراج والشبكات")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("إغلاق") { dismiss() }
+                        .foregroundStyle(.black)
                 }
             }
             .fullScreenCover(isPresented: $showARCamera) {
+                let target = selectedTower ?? nearbyTowers[0]
                 ARTowerCameraView(
-                    targetTower: selectedTower ?? nearbyTowers[0],
+                    targetTower: target,
                     tracker: tracker,
-                    accent: (selectedTower ?? nearbyTowers[0]).carrierGroup.brandColor
+                    accent: target.carrierGroup.brandColor
                 )
             }
+        }
+    }
+    
+    private var mapLayer: some View {
+        Map(position: $cameraPosition) {
+            UserAnnotation()
+            ForEach(nearbyTowers) { tower in
+                Annotation(tower.name, coordinate: tower.coordinate) {
+                    Button {
+                        selectedTower = tower
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: "antenna.radiowaves.left.and.right")
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .padding(10)
+                                .background(tower.carrierGroup.brandColor)
+                                .clipShape(Circle())
+                                .overlay(Circle().stroke(.white, lineWidth: 2))
+                                .shadow(radius: 4)
+                            Text("\(tower.carrierGroup.rawValue) • \(tower.distanceMeters)م")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.white.opacity(0.92), in: Capsule())
+                        }
+                    }
+                }
+            }
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
+    
+    private var topControlsLayer: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "location.north.fill")
+                        .rotationEffect(.degrees(-tracker.heading))
+                        .foregroundStyle(.black)
+                    Text("البوصلة: \(Int(tracker.heading))°")
+                        .font(.caption.bold())
+                        .foregroundStyle(.black)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.white.opacity(0.94), in: Capsule())
+                
+                Spacer()
+                
+                Button {
+                    showARCamera = true
+                } label: {
+                    Label("كاميرا البرج AR", systemImage: "camera.viewfinder")
+                        .font(.caption.bold())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color.black, in: Capsule())
+                }
+            }
+            
+            carrierHorizontalCards
+        }
+        .padding(.horizontal)
+        .padding(.top, 8)
+    }
+    
+    private var carrierHorizontalCards: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(carrierSummaries) { summary in
+                    CarrierFilterCard(
+                        summary: summary,
+                        isCurrentConnected: appState.signal.carrierInfo.group == summary.group,
+                        isSelectedFilter: selectedFilter == summary.group
+                    ) {
+                        selectedFilter = (selectedFilter == summary.group) ? nil : summary.group
+                        if let match = nearbyTowers.first(where: { $0.carrierGroup == summary.group }) {
+                            selectedTower = match
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var bottomTowerCardLayer: some View {
+        if let tower = selectedTower ?? nearbyTowers.first {
+            VStack {
+                Spacer()
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tower.name)
+                                .font(.headline)
+                                .foregroundStyle(tower.carrierGroup.brandColor)
+                            Text(tower.subCarrierNote)
+                                .font(.caption2.bold())
+                                .foregroundStyle(.secondary)
+                            Text("\(tower.tech) • المسافة \(tower.distanceMeters)م • زاوية \(Int(tower.bearingDegrees))°")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("الضغط \(tower.loadPercent)%")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background((tower.isWorthPointing ? Color.green : Color.red).opacity(0.18))
+                            .foregroundStyle(tower.isWorthPointing ? .green : .red)
+                            .clipShape(Capsule())
+                    }
+                    
+                    HStack {
+                        Image(systemName: tower.isWorthPointing ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(tower.isWorthPointing ? .green : .orange)
+                        Text(tower.recommendationText)
+                            .font(.subheadline.bold())
+                            .foregroundStyle(tower.isWorthPointing ? .green : .orange)
+                    }
+                    
+                    Button {
+                        selectedTower = tower
+                        showARCamera = true
+                    } label: {
+                        Label("تحديد مكان البرج بالكاميرا AR", systemImage: "viewfinder")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Color.black)
+                            .foregroundStyle(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+                .padding()
+                .liquidGlass(cornerRadius: 24)
+                .padding()
+            }
+        }
+    }
+}
+
+struct CarrierFilterCard: View {
+    let summary: CarrierSignalSummary
+    let isCurrentConnected: Bool
+    let isSelectedFilter: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(summary.group.rawValue)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(summary.group.brandColor)
+                    Spacer()
+                    SignalBarsIcon(bars: summary.barsCount, color: summary.group.brandColor)
+                }
+                
+                Text("التابعون: \(summary.group.subBrands.joined(separator: "، "))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                
+                HStack(spacing: 6) {
+                    if summary.isBestInArea {
+                        Text("★ الأفضل في موقعك")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.green.opacity(0.18))
+                            .foregroundStyle(.green)
+                            .clipShape(Capsule())
+                    }
+                    if isCurrentConnected {
+                        Text("متصل")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(summary.group.brandColor.opacity(0.18))
+                            .foregroundStyle(summary.group.brandColor)
+                            .clipShape(Capsule())
+                    }
+                }
+            }
+            .padding(10)
+            .frame(width: 215)
+            .background(Color.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(isSelectedFilter ? Color.black : (isCurrentConnected ? summary.group.brandColor : Color.black.opacity(0.12)), lineWidth: 1.8)
+            )
         }
     }
 }
@@ -387,7 +419,7 @@ struct ARTowerCameraView: View {
                             .font(.title)
                             .foregroundStyle(.white)
                             .padding(8)
-                            .background(.black.opacity(0.5), in: Circle())
+                            .background(Color.black.opacity(0.55), in: Circle())
                     }
                     
                     Spacer()
@@ -433,7 +465,7 @@ struct ARTowerCameraView: View {
                     
                     Text(isAligned
                          ? "ممتاز! موجه على البرج تماماً"
-                         : (angleDifference > 0 ? "لف يمين \(Int(abs(angleDifference)))°" : "لف يسار \(Int(abs(angleDifference)))°"))
+                         : (angleDifference > 0 ? "اتجه يمين \(Int(abs(angleDifference)))°" : "اتجه يسار \(Int(abs(angleDifference)))°"))
                         .font(.headline.bold())
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
@@ -450,7 +482,7 @@ struct ARTowerCameraView: View {
                     }
                     Divider().frame(height: 28).background(.white.opacity(0.4))
                     VStack {
-                        Text("الازدحام").font(.caption2).foregroundStyle(.white.opacity(0.7))
+                        Text("الضغط").font(.caption2).foregroundStyle(.white.opacity(0.7))
                         Text("\(targetTower.loadPercent)%").font(.headline.bold()).foregroundStyle(targetTower.isWorthPointing ? .green : .orange)
                     }
                     Divider().frame(height: 28).background(.white.opacity(0.4))
@@ -460,7 +492,7 @@ struct ARTowerCameraView: View {
                     }
                 }
                 .padding()
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+                .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
                 .padding()
             }
         }
@@ -502,21 +534,22 @@ struct AntennaCompassView: View {
             VStack(spacing: 24) {
                 Text("وجّه انتينا الميمو نحو السهم")
                     .font(.headline)
+                    .foregroundStyle(.black)
                 
                 ZStack {
                     Circle()
-                        .stroke(appState.currentCarrierColor.opacity(0.25), lineWidth: 16)
+                        .stroke(Color.black.opacity(0.15), lineWidth: 16)
                         .frame(width: 220, height: 220)
                     
                     Image(systemName: "location.north.fill")
                         .font(.system(size: 72))
-                        .foregroundStyle(appState.currentCarrierColor)
+                        .foregroundStyle(.black)
                         .rotationEffect(.degrees(-tracker.heading))
                 }
                 
                 HStack(spacing: 16) {
                     MetricBox(label: "SINR", value: "\(appState.signal.sinr) dB", color: .green)
-                    MetricBox(label: "RSRP", value: "\(appState.signal.rsrp) dBm", color: appState.currentCarrierColor)
+                    MetricBox(label: "RSRP", value: "\(appState.signal.rsrp) dBm", color: .black)
                     MetricBox(label: "RSRQ", value: "\(appState.signal.rsrq) dB", color: .orange)
                 }
                 .padding(.horizontal)
@@ -524,6 +557,7 @@ struct AntennaCompassView: View {
                 Spacer()
             }
             .padding(.top, 30)
+            .background(Color.white)
             .navigationTitle("بوصلة انتينا MIMO")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -533,7 +567,7 @@ struct AntennaCompassView: View {
                         tracker.isSoundEnabled.toggle()
                     } label: {
                         Image(systemName: tracker.isSoundEnabled ? "speaker.wave.3.fill" : "speaker.slash.fill")
-                            .foregroundStyle(tracker.isSoundEnabled ? appState.currentCarrierColor : .secondary)
+                            .foregroundStyle(.black)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -541,6 +575,7 @@ struct AntennaCompassView: View {
                         tracker.isSoundEnabled = false
                         dismiss()
                     }
+                    .foregroundStyle(.black)
                 }
             }
         }
