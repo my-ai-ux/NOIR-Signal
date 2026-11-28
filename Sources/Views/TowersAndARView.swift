@@ -9,7 +9,7 @@ struct CarrierSignalSummary: Identifiable {
     let rsrp: Int
     let sinr: Int
     let loadPercent: Int
-    let barsCount: Int      // من 1 إلى 4 شرطات لأيقونة الأبراج
+    let barsCount: Int
     let isBestInArea: Bool
 }
 
@@ -43,7 +43,7 @@ struct CellTowerInfo: Identifiable {
 class CompassAndAudioManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let locationManager = CLLocationManager()
     @Published var heading: Double = 0.0
-    @Published var userCoordinate = CLLocationCoordinate2D(latitude: 25.8694, longitude: 43.4973)
+    @Published var userCoordinate = CLLocationCoordinate2D(latitude: 26.3260, longitude: 43.9750)
     @Published var isSoundEnabled: Bool = false {
         didSet {
             if isSoundEnabled { startBeepLoop() } else { stopBeepLoop() }
@@ -95,7 +95,6 @@ class CompassAndAudioManager: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 }
 
-// أيقونة شرطات الأبراج الديناميكية لكل شركة اتصالات
 struct SignalBarsIcon: View {
     let bars: Int
     let color: Color
@@ -120,7 +119,6 @@ struct NearbyTowersRadarView: View {
     @State private var showARCamera = false
     @State private var cameraPosition: MapCameraPosition = .userLocation(fallback: .automatic)
     
-    // تقييم الشركات الثلاث والتابعين لها + أيقونة الأبراج لكل شركة
     let carrierSummaries: [CarrierSignalSummary] = [
         CarrierSignalSummary(group: .zain, rsrp: -76, sinr: 25, loadPercent: 26, barsCount: 4, isBestInArea: true),
         CarrierSignalSummary(group: .stc, rsrp: -81, sinr: 21, loadPercent: 44, barsCount: 3, isBestInArea: false),
@@ -203,7 +201,6 @@ struct NearbyTowersRadarView: View {
                 .ignoresSafeArea(edges: .bottom)
                 
                 VStack(spacing: 10) {
-                    // شريط البوصلة + زر الكاميرا AR
                     HStack(spacing: 10) {
                         HStack(spacing: 6) {
                             Image(systemName: "location.north.fill")
@@ -230,7 +227,6 @@ struct NearbyTowersRadarView: View {
                         }
                     }
                     
-                    // بطاقات الشركات الثلاث + التابعين + أيقونة الأبراج + وش الزين
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             ForEach(carrierSummaries) { summary in
@@ -247,11 +243,9 @@ struct NearbyTowersRadarView: View {
                                                 .font(.subheadline.bold())
                                                 .foregroundStyle(summary.group.brandColor)
                                             Spacer()
-                                            // أيقونة الأبراج حسب قوة كل شبكة
                                             SignalBarsIcon(bars: summary.barsCount, color: summary.group.brandColor)
                                         }
                                         
-                                        // التابعين تحت كل شركة
                                         Text("التابعين: \(summary.group.subBrands.joined(separator: "، "))")
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
@@ -293,7 +287,6 @@ struct NearbyTowersRadarView: View {
                 .padding(.horizontal)
                 .padding(.top, 8)
                 
-                // بطاقة تفاصيل البرج المختار أسفل الخريطة
                 if let tower = selectedTower ?? nearbyTowers.first {
                     VStack {
                         Spacer()
