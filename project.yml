@@ -13,7 +13,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.noir.signal
-        PRODUCT_NAME: NOIR Signal
+        PRODUCT_NAME: NOIRSignal
+        INFOPLIST_KEY_CFBundleDisplayName: "NOIR Signal"
         MARKETING_VERSION: "1.2.0"
         CURRENT_PROJECT_VERSION: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
