@@ -20,16 +20,14 @@ struct HomeView: View {
             .sorted { $0.count > $1.count }
     }
     
-    var sortedMostModified: [(title: String, count: Int)] {
-        appState.modificationHistoryCount
-            .map { ($0.key, $0.value) }
-            .sorted { $0.count > $1.count }
+    var sortedMostModified: [ModificationEntry] {
+        appState.modificationEntries.sorted { $0.count > $1.count }
     }
     
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 22) {
-                // 1. بطاقة الاستهلاك العلوي القابلة للسحب يمين/يسار (بدون أي شريط عنوان علوي)
+                // 1. بطاقة الاستهلاك العلوي القابلة للسحب يمين/يسار
                 TabView(selection: $appState.activeRouterIndex.animation(.spring(response: 0.35, dampingFraction: 0.8))) {
                     ForEach(appState.routers.indices, id: \.self) { idx in
                         ConsumptionHeaderCard(router: appState.routers[idx])
@@ -40,7 +38,7 @@ struct HomeView: View {
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
                 .frame(height: 192)
                 
-                // 2. قسم الراوترات (مجسمات واقعية سريعة + تزامن تلقائي مع السحب فوق)
+                // 2. قسم الراوترات (يتزامن مع السحب فوق ويفتح إعدادات الراوتر عند الضغط)
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("الراوترات")
@@ -167,32 +165,64 @@ struct HomeView: View {
                     }
                 }
                 
-                // 5. الأكثر تعديلاً
+                // 5. الأكثر تعديلاً (بطاقات تفاعلية تفتح صفحة التعديل مباشرة عند الضغط)
                 VStack(alignment: .leading, spacing: 12) {
                     Text("الأكثر تعديلاً")
                         .font(.title3.bold())
                         .foregroundStyle(.black)
                     
-                    VStack(spacing: 10) {
-                        ForEach(sortedMostModified.prefix(4), id: \.title) { mod in
-                            HStack {
-                                Image(systemName: "slider.horizontal.3")
-                                    .foregroundStyle(.black)
-                                    .frame(width: 28)
-                                Text(mod.title)
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(.black)
-                                Spacer()
-                                Text("\(mod.count) تعديل")
-                                    .font(.caption.bold())
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(Color.black.opacity(0.06))
-                                    .foregroundStyle(.black)
-                                    .clipShape(Capsule())
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(sortedMostModified) { mod in
+                                Button {
+                                    if mod.serviceTargetID == "router_3d" {
+                                        selectedRouterForSettings = appState.activeRouterIndex
+                                    } else if let foundService = appState.allServicesCatalog.first(where: { $0.id == mod.serviceTargetID }) {
+                                        selectedFavoriteService = foundService
+                                    } else {
+                                        selectedRouterForSettings = appState.activeRouterIndex
+                                    }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        HStack {
+                                            ZStack {
+                                                Circle()
+                                                    .fill(Color.black)
+                                                    .frame(width: 36, height: 36)
+                                                Image(systemName: mod.iconName)
+                                                    .font(.subheadline.bold())
+                                                    .foregroundStyle(.white)
+                                            }
+                                            Spacer()
+                                            Text("\(mod.count)×")
+                                                .font(.caption.bold())
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 4)
+                                                .background(Color.black.opacity(0.06))
+                                                .foregroundStyle(.black)
+                                                .clipShape(Capsule())
+                                        }
+                                        
+                                        Text(mod.title)
+                                            .font(.subheadline.bold())
+                                            .foregroundStyle(.black)
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                        
+                                        HStack(spacing: 4) {
+                                            Text("فتح التعديل")
+                                                .font(.caption2.bold())
+                                                .foregroundStyle(.secondary)
+                                            Image(systemName: "arrow.up.left")
+                                                .font(.caption2.bold())
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .padding(14)
+                                    .frame(width: 175, height: 135, alignment: .leading)
+                                    .liquidGlass(cornerRadius: 20)
+                                }
                             }
-                            .padding()
-                            .liquidGlass(cornerRadius: 16)
                         }
                     }
                 }
@@ -432,7 +462,7 @@ struct SpecificRouterSettingsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("حفظ") {
-                        appState.recordModification("تعديل إعدادات \(router.name)")
+                        appState.recordModification("تعديل إعدادات \(router.name)", targetID: "router_3d", icon: "wifi.router.fill")
                         dismiss()
                     }
                     .bold()
@@ -529,7 +559,7 @@ struct AddRouterSheet: View {
                         )
                         appState.routers.append(newRouter)
                         appState.activeRouterIndex = appState.routers.count - 1
-                        appState.recordModification("إضافة راوتر (\(newRouter.name))")
+                        appState.recordModification("إضافة راوتر (\(newRouter.name))", targetID: "router_3d", icon: "plus.circle.fill")
                         dismiss()
                     }
                     .bold()
