@@ -4,6 +4,7 @@ struct HomeView: View {
     @EnvironmentObject var appState: AppState
     @State private var inspectRouterIndex: Int?
     @State private var showThemeSheet = false
+    @State private var showAddRouterSheet = false
     
     var body: some View {
         NavigationStack {
@@ -12,15 +13,19 @@ struct HomeView: View {
                     // 1. بطاقة الاستهلاك العلوي أول شيء في الصفحة + خط طويل حسب الاستهلاك
                     ConsumptionHeaderCard(router: appState.activeRouter, accent: appState.selectedTheme.color)
                     
-                    // 2. قسم الراوترات (صورة 3D + اسم الراوتر + حالة الميمو)
+                    // 2. قسم الراوترات (صورة 3D + اسم الراوتر + زر إضافة راوتر جديد)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("الراوترات")
                                 .font(.title3.bold())
                             Spacer()
-                            Text("اضغط للفحص 3D")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            Button {
+                                showAddRouterSheet = true
+                            } label: {
+                                Label("إضافة راوتر", systemImage: "plus.circle.fill")
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(appState.selectedTheme.color)
+                            }
                         }
                         
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -52,7 +57,7 @@ struct HomeView: View {
                                 appState.recordServiceUsage("compass")
                                 appState.selectedTab = 1
                             }
-                            QuickServiceTile(title: "الأبراج القريبة", subtitle: "5G / 4G Radar", icon: "dot.radiowaves.left.and.right", accent: appState.selectedTheme.color) {
+                            QuickServiceTile(title: "الأبراج القريبة", subtitle: "5G / 4G + AR", icon: "dot.radiowaves.left.and.right", accent: appState.selectedTheme.color) {
                                 appState.recordServiceUsage("towers")
                                 appState.selectedTab = 1
                             }
@@ -100,6 +105,9 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showThemeSheet) {
                 ThemePickerSheet()
+            }
+            .sheet(isPresented: $showAddRouterSheet) {
+                AddRouterSheet()
             }
         }
     }
@@ -157,12 +165,7 @@ struct ConsumptionHeaderCard: View {
             .padding(.top, 4)
         }
         .padding(18)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(accent.opacity(0.35), lineWidth: 1)
-        )
+        .liquidGlass(cornerRadius: 24, accent: accent)
     }
 }
 
@@ -217,12 +220,7 @@ struct Router3DCard: View {
         }
         .padding(12)
         .frame(width: 194)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(isSelected ? accent : Color.secondary.opacity(0.2), lineWidth: isSelected ? 2 : 1)
-        )
+        .liquidGlass(cornerRadius: 22, accent: accent, isHighlighted: isSelected)
         .onTapGesture(perform: onSelect)
     }
 }
@@ -250,8 +248,7 @@ struct QuickServiceTile: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .liquidGlass(cornerRadius: 18, accent: accent)
         }
     }
 }
@@ -281,8 +278,7 @@ struct MostUsedRow: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .liquidGlass(cornerRadius: 16, accent: accent)
         }
     }
 }
@@ -332,6 +328,95 @@ struct ThemePickerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("تم") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+struct AddRouterSheet: View {
+    @EnvironmentObject var appState: AppState
+    @Environment(\.dismiss) var dismiss
+    
+    @State private var name = ""
+    @State private var model = "Huawei 5G CPE 5 Ultra (H168-383)"
+    @State private var brand: RouterBrand = .huawei
+    @State private var ipAddress = "192.168.8.1"
+    @State private var username = "admin"
+    @State private var password = ""
+    @State private var isModified = false
+    @State private var modType: AntennaModType = .mimo4x4
+    @State private var connectorType: ConnectorType = .ts9
+    @State private var quotaGB: Double = 500
+    
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("بيانات الراوتر") {
+                    TextField("اسم مخصص (مثلاً: راوتر السطح)", text: $name)
+                    Picker("الشركة المصنعة", selection: $brand) {
+                        ForEach(RouterBrand.allCases, id: \.self) { b in
+                            Text(b.rawValue).tag(b)
+                        }
+                    }
+                    .onChange(of: brand) { _, newBrand in
+                        ipAddress = (newBrand == .zte) ? "192.168.0.1" : "192.168.8.1"
+                    }
+                    TextField("الموديل", text: $model)
+                    TextField("عنوان IP", text: $ipAddress)
+                        .keyboardType(.decimalPad)
+                }
+                
+                Section("تسجيل الدخول للتحكم الكامل") {
+                    TextField("اسم المستخدم", text: $username)
+                    SecureField("كلمة مرور الراوتر", text: $password)
+                }
+                
+                Section("انتينا MIMO والتعديل") {
+                    Toggle("الراوتر معدل (مركب منافذ انتينا)", isOn: $isModified)
+                    if isModified {
+                        Picker("نوع التعديل", selection: $modType) {
+                            Text("2x2 MIMO").tag(AntennaModType.mimo2x2)
+                            Text("4x4 MIMO").tag(AntennaModType.mimo4x4)
+                        }
+                        Picker("نوع الوصلة", selection: $connectorType) {
+                            ForEach(ConnectorType.allCases, id: \.self) { c in
+                                Text(c.rawValue).tag(c)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("إضافة راوتر جديد")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("إلغاء") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("حفظ") {
+                        let newRouter = RouterProfile(
+                            name: name.isEmpty ? model : name,
+                            model: model,
+                            brand: brand,
+                            ipAddress: ipAddress,
+                            username: username,
+                            password: password,
+                            hasFactoryMIMO: false,
+                            factoryPortNote: isModified ? "معدل بوصلات \(connectorType.rawValue)" : "هوائيات داخلية",
+                            isModified: isModified,
+                            modType: isModified ? modType : .none,
+                            connectorType: connectorType,
+                            consumedGB: 0.0,
+                            quotaGB: quotaGB,
+                            connectedDevicesCount: 1,
+                            isConnected: true
+                        )
+                        appState.routers.append(newRouter)
+                        appState.activeRouterIndex = appState.routers.count - 1
+                        dismiss()
+                    }
+                    .bold()
                 }
             }
         }
