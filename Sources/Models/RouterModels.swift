@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 enum RouterBrand: String, CaseIterable, Codable {
-    case autoDetect = "اكتشاف تلقائي (كل الراوترات)"
+    case autoDetect = "اكتشاف تلقائي (جميع الراوترات)"
     case huawei = "Huawei / Brovi"
     case zte = "ZTE"
     case nokia = "Nokia FastMile"
@@ -11,9 +11,8 @@ enum RouterBrand: String, CaseIterable, Codable {
     case tplink = "TP-Link"
     case netgear = "Netgear"
     case asus = "ASUS"
-    case generic = "راوتر عام (Gateway)"
+    case generic = "راوتر عام"
     
-    // التطبيق يجلب صورة الراوتر تلقائياً حسب نوعه بدون تدخل المستخدم
     var automaticImageURL: String {
         switch self {
         case .huawei, .autoDetect:
@@ -32,7 +31,7 @@ enum RouterBrand: String, CaseIterable, Codable {
 
 enum AntennaModType: String, CaseIterable, Codable {
     case none = "بدون تعديل (مصنع)"
-    case mimo2x2 = "معدل 2x2 MIMO (منفذين)"
+    case mimo2x2 = "معدل 2x2 MIMO (منفذان)"
     case mimo4x4 = "معدل 4x4 MIMO (4 منافذ)"
 }
 
@@ -88,9 +87,9 @@ enum SaudiCarrierGroup: String, CaseIterable, Codable {
 }
 
 enum ServiceCategory: String, CaseIterable {
-    case routers = "الرواتر"
+    case routers = "الراوتر"
     case speedtest = "فحص السرعة"
-    case antenna = "انتينا"
+    case antenna = "الانتينا والأبراج"
 }
 
 struct ServiceCatalogItem: Identifiable, Hashable {
@@ -113,7 +112,6 @@ struct RouterProfile: Identifiable, Codable {
     var hasFactoryMIMO: Bool
     var factoryPortNote: String
     
-    // إعدادات خاصة بكل راوتر
     var wifiName: String = "NOIR_5G"
     var wifiPassword: String = "12345678"
     var networkMode: String = "5G + 4G Auto"
@@ -199,14 +197,12 @@ class AppState: ObservableObject {
         ConnectedDevice(name: "Windows PC", ip: "192.168.8.104", mac: "3C:52:82:40:19:AA", consumedGB: 14.6)
     ]
     
-    // قائمة الخدمات مقسمة إلى (الرواتر، فحص السرعة، انتينا)
     let allServicesCatalog: [ServiceCatalogItem] = [
-        // قسم: الرواتر
         ServiceCatalogItem(
             id: "bands",
             category: .routers,
             title: "تغيير الترددات",
-            description: "فحص شامل لجميع ترددات 5G و 4G ودمج الترددات الأسرع بأمان مع حفظ التردد السابق.",
+            description: "فحص استقرار ترددات 5G و 4G المتاحة ودمج الترددات الأسرع بأمان مع حفظ التردد السابق للرجوع السريع.",
             iconName: "waveform.path.ecg",
             gradientColors: ["#10B981", "#6EE7B7"]
         ),
@@ -214,7 +210,7 @@ class AppState: ObservableObject {
             id: "devices",
             category: .routers,
             title: "الأجهزة المتصلة",
-            description: "عرض جميع الأجهزة المتصلة بالراوتر وحظر المتطفلين بضغطة زر.",
+            description: "عرض قائمة الأجهزة المتصلة بالشبكة وحجم استهلاك كل جهاز مع إمكانية حظر أي جهاز غير مصرح له.",
             iconName: "person.2.badge.gearshape.fill",
             gradientColors: ["#06B6D4", "#67E8F9"]
         ),
@@ -222,17 +218,15 @@ class AppState: ObservableObject {
             id: "settings",
             category: .routers,
             title: "إعدادات الراوتر",
-            description: "تعديل اسم الواي فاي، كلمة المرور، وضع الشبكة، قفل PCI، و DNS.",
+            description: "تعديل اسم الشبكة اللاسلكية وكلمة المرور، اختيار نمط الاتصال، تثبيت البرج (PCI)، وتخصيص خادم DNS.",
             iconName: "wifi.router.fill",
             gradientColors: ["#6366F1", "#A5B4FC"]
         ),
-        
-        // قسم: فحص السرعة
         ServiceCatalogItem(
             id: "fast_test",
             category: .speedtest,
             title: "فحص FAST",
-            description: "قياس سرعة التحميل الفعلية عبر خوادم Netflix FAST مباشرة داخل التطبيق.",
+            description: "قياس سرعة التحميل الفعلية وزمن الاستجابة عبر خوادم FAST مباشرة داخل التطبيق.",
             iconName: "bolt.fill",
             gradientColors: ["#EF4444", "#FCA5A5"]
         ),
@@ -240,17 +234,15 @@ class AppState: ObservableObject {
             id: "speedtest_ookla",
             category: .speedtest,
             title: "فحص Speedtest",
-            description: "قياس سرعة التحميل والرفع والبنق (Ping) عبر Ookla Speedtest.",
+            description: "قياس سرعة التحميل والرفع والبنق عبر منصة Speedtest العالمية.",
             iconName: "speedometer",
             gradientColors: ["#F97316", "#FDBA74"]
         ),
-        
-        // قسم: انتينا
         ServiceCatalogItem(
             id: "towers",
             category: .antenna,
             title: "الأبراج القريبة",
-            description: "خريطة الأبراج القريبة لـ STC وموبايلي وزين والتابعين لهم مع نسبة الازدحام وتقييم الجدوى.",
+            description: "عرض أبراج الاتصالات القريبة لشركات STC وموبايلي وزين والتابعين لها مع قياس نسبة الضغط وتحديد البرج الأنسب.",
             iconName: "dot.radiowaves.left.and.right",
             gradientColors: ["#3B82F6", "#93C5FD"]
         ),
@@ -258,7 +250,7 @@ class AppState: ObservableObject {
             id: "compass",
             category: .antenna,
             title: "بوصلة الانتينا",
-            description: "ضبط توجيه انتينا الميمو فوق السطح مع قراءات SINR حية ومنبّه صوتي.",
+            description: "ضبط اتجاه انتينا الميمو بدقة اعتماداً على قراءات جودة الإشارة اللحظية مع منبه صوتي متدرج.",
             iconName: "safari.fill",
             gradientColors: ["#8B5CF6", "#C4B5FD"]
         ),
@@ -266,7 +258,7 @@ class AppState: ObservableObject {
             id: "ar_camera",
             category: .antenna,
             title: "كاميرا البرج AR",
-            description: "تحديد موقع البرج في السماء عبر الكاميرا والواقع المعزز لتوجيه صحن الميمو بدقة.",
+            description: "تحديد موقع البرج في الأفق عبر الكاميرا والبوصلة لتسهيل توجيه الانتينا بدقة عالية.",
             iconName: "camera.viewfinder",
             gradientColors: ["#EC4899", "#F9A8D4"]
         )
@@ -276,18 +268,16 @@ class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(favoriteServiceIDs, forKey: "noir_fav_services") }
     }
     
-    // سجل الأكثر استخداماً
     @Published var serviceUsageCount: [String: Int] = [
         "bands": 24, "towers": 18, "compass": 15, "fast_test": 12
     ] {
         didSet { UserDefaults.standard.set(serviceUsageCount, forKey: "noir_usage_counts") }
     }
     
-    // سجل الأكثر تعديلاً في التطبيق
     @Published var modificationHistoryCount: [String: Int] = [
         "دمج الترددات (B1+B3+N78)": 14,
-        "تعديل منافذ انتينا MIMO": 6,
-        "تغيير اسم وكلمة مرور الواي فاي": 4,
+        "تعديل منافذ الانتينا (MIMO)": 6,
+        "تحديث إعدادات الواي فاي": 4,
         "تثبيت السيكتور (PCI Lock)": 3
     ] {
         didSet { UserDefaults.standard.set(modificationHistoryCount, forKey: "noir_mod_counts") }
@@ -366,14 +356,14 @@ class AppState: ObservableObject {
     
     static let defaultRouters: [RouterProfile] = [
         RouterProfile(
-            name: "الراوتر المتصل (تلقائي)",
+            name: "الراوتر الرئيسي",
             model: "5G CPE Pro / Ultra",
             brand: .autoDetect,
             ipAddress: "192.168.8.1",
             username: "admin",
             password: "",
             hasFactoryMIMO: false,
-            factoryPortNote: "وضع المصنع (بدون انتينا خارجية حالياً — يقبل التعديل)",
+            factoryPortNote: "وضع المصنع (بدون منافذ خارجية حالياً — قابل للتعديل)",
             isModified: false,
             consumedGB: 142.8,
             quotaGB: 500.0,
@@ -402,7 +392,7 @@ class AppState: ObservableObject {
             username: "admin",
             password: "",
             hasFactoryMIMO: false,
-            factoryPortNote: "هوائيات داخلية عالية الكسب (يقبل التعديل)",
+            factoryPortNote: "هوائيات داخلية عالية الكسب (قابل للتعديل)",
             consumedGB: 51.0,
             quotaGB: 300.0,
             connectedDevicesCount: 3,
