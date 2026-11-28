@@ -15,12 +15,10 @@ struct MainTabView: View {
             }
             .toolbar(.hidden, for: .tabBar)
             
-            // القائمة السفلية العائمة بتصميم Liquid Glass iOS 27
             LiquidGlassTabBar(selectedTab: $appState.selectedTab, accent: appState.selectedTheme.color)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 8)
             
-            // إطار أزرق متوهج على حواف الشاشة + كبسولة "التردد السابق" عند تغيير التردد
             if appState.showBandChangedGlow {
                 BandChangedEdgeOverlay(
                     previousBands: appState.previousBands,
@@ -49,7 +47,6 @@ struct BandChangedEdgeOverlay: View {
     
     var body: some View {
         ZStack(alignment: .top) {
-            // علامة زرقاء متوهجة على كامل حواف الشاشة
             RoundedRectangle(cornerRadius: 44, style: .continuous)
                 .stroke(
                     LinearGradient(
@@ -68,7 +65,6 @@ struct BandChangedEdgeOverlay: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
             
-            // شارة علوية مكتوب فيها التردد السابق
             HStack(spacing: 10) {
                 Circle()
                     .fill(Color(hex: "#00A8FF"))
