@@ -11,7 +11,6 @@ struct ServicesView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    // شريط حالة الاتصال المباشر بالراوتر
                     HStack(spacing: 10) {
                         Circle()
                             .fill(appState.isRouterLiveConnected ? Color.green : Color.orange)
@@ -41,7 +40,6 @@ struct ServicesView: View {
                     .padding(14)
                     .liquidGlass(cornerRadius: 18, accent: appState.selectedTheme.color)
                     
-                    // الأقسام الثلاثة بنفس ترتيب رسمتك: (الرواتر، فحص السرعة، انتينا)
                     ForEach(ServiceCategory.allCases, id: \.self) { category in
                         VStack(alignment: .leading, spacing: 12) {
                             Text(category.rawValue)
@@ -53,7 +51,6 @@ struct ServicesView: View {
                                         Button {
                                             selectedServiceDetail = item
                                         } label: {
-                                            // الأيقونة والاسم فقط كما طلبت
                                             VStack(spacing: 12) {
                                                 ZStack {
                                                     RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -101,28 +98,37 @@ struct ServicesView: View {
                 get: { activeServiceScreen.map { ActiveServiceID(id: $0) } },
                 set: { activeServiceScreen = $0?.id }
             )) { wrapper in
-                switch wrapper.id {
-                case "towers", "ar_camera":
-                    NearbyTowersRadarView()
-                case "bands":
-                    BandLockAndScannerSheet(networkEngine: networkEngine)
-                case "compass":
-                    AntennaCompassView()
-                case "fast_test":
-                    SingleSpeedtestSheet(title: "FAST.com", urlString: "https://fast.com/ar/")
-                case "speedtest_ookla":
-                    SingleSpeedtestSheet(title: "Speedtest", urlString: "https://www.speedtest.net/ar")
-                case "devices":
-                    ConnectedDevicesSheet()
-                default:
-                    FullRouterSettingsSheet()
-                }
+                ServiceDestinationRouter(serviceID: wrapper.id, networkEngine: networkEngine)
             }
         }
     }
 }
 
 struct ActiveServiceID: Identifiable { let id: String }
+
+struct ServiceDestinationRouter: View {
+    let serviceID: String
+    @ObservedObject var networkEngine: RouterNetworkEngine
+    
+    var body: some View {
+        switch serviceID {
+        case "towers", "ar_camera":
+            NearbyTowersRadarView()
+        case "bands":
+            BandLockAndScannerSheet(networkEngine: networkEngine)
+        case "compass":
+            AntennaCompassView()
+        case "fast_test":
+            SingleSpeedtestSheet(title: "FAST.com", urlString: "https://fast.com/ar/")
+        case "speedtest_ookla":
+            SingleSpeedtestSheet(title: "Speedtest", urlString: "https://www.speedtest.net/ar")
+        case "devices":
+            ConnectedDevicesSheet()
+        default:
+            FullRouterSettingsSheet()
+        }
+    }
+}
 
 struct ServiceDetailLandingSheet: View {
     @EnvironmentObject var appState: AppState
