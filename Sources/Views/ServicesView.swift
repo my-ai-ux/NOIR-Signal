@@ -4,266 +4,371 @@ import WebKit
 struct ServicesView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var networkEngine = RouterNetworkEngine()
-    @State private var selectedSpeedProvider: SpeedProvider = .fast
-    @State private var showSpeedtestSheet = false
-    @State private var showTowersSheet = false
-    @State private var showBandManager = false
-    @State private var showAntennaCompass = false
-    @State private var showDevicesSheet = false
-    @State private var showFullSettings = false
+    @State private var selectedServiceDetail: ServiceCatalogItem?
+    @State private var activeServiceScreen: String?
+    
+    let columns = [
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14)
+    ]
     
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("الأبراج وتوجيه انتينا MIMO")
-                            .font(.headline)
-                        
-                        HStack(spacing: 12) {
-                            ServiceActionCard(
-                                title: "الأبراج والازدحام + AR",
-                                subtitle: "STC • موبايلي • زين والتابعين",
-                                icon: "dot.radiowaves.left.and.right",
-                                accent: appState.currentCarrierColor
-                            ) {
-                                showTowersSheet = true
-                            }
-                            
-                            ServiceActionCard(
-                                title: "بوصلة توجيه الميمو",
-                                subtitle: "SINR: \(appState.signal.sinr) dB • منبّه صوتي",
-                                icon: "safari.fill",
-                                accent: appState.selectedTheme.color
-                            ) {
-                                showAntennaCompass = true
+                VStack(alignment: .leading, spacing: 18) {
+                    // شريط حالة الاتصال المباشر بالراوتر
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(appState.isRouterLiveConnected ? Color.green : Color.orange)
+                            .frame(width: 10, height: 10)
+                        Text(appState.routerConnectionStatus)
+                            .font(.caption.bold())
+                        Spacer()
+                        Button("اتصال الآن") {
+                            Task {
+                                appState.routerConnectionStatus = "جاري الاتصال بالراوتر..."
+                                if let live = await networkEngine.autoDiscoverAndFetch(router: appState.activeRouter) {
+                                    appState.signal = live
+                                    appState.isRouterLiveConnected = true
+                                    appState.routerConnectionStatus = "متصل فعلياً (\(appState.activeRouter.ipAddress))"
+                                } else {
+                                    appState.routerConnectionStatus = "تأكد من اتصالك بواي فاي الراوتر"
+                                }
                             }
                         }
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(appState.selectedTheme.color.opacity(0.15))
+                        .foregroundStyle(appState.selectedTheme.color)
+                        .clipShape(Capsule())
                     }
+                    .padding(14)
+                    .liquidGlass(cornerRadius: 18, accent: appState.selectedTheme.color)
                     
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("فحص السرعة المباشر")
-                                .font(.headline)
-                            Spacer()
-                            Picker("المزود", selection: $selectedSpeedProvider) {
-                                Text("FAST").tag(SpeedProvider.fast)
-                                Text("Speedtest").tag(SpeedProvider.speedtest)
-                            }
-                            .pickerStyle(.segmented)
-                            .frame(width: 190)
-                        }
-                        
-                        Button {
-                            showSpeedtestSheet = true
-                        } label: {
-                            HStack {
-                                Image(systemName: "speedometer")
-                                    .font(.title2)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("بدء فحص \(selectedSpeedProvider.title) داخل التطبيق")
+                    Text("جميع الخدمات")
+                        .font(.title3.bold())
+                    
+                    // شبكة الخدمات بأيقونات مصغرة احترافية
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(appState.allServicesCatalog) { item in
+                            Button {
+                                selectedServiceDetail = item
+                            } label: {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    HStack {
+                                        // أيقونة مصغرة للخدمة بنفس أسلوب الصورة
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .fill(
+                                                    LinearGradient(
+                                                        colors: item.gradientColors.map { Color(hex: $0) },
+                                                        startPoint: .topLeading,
+                                                        endPoint: .bottomTrailing
+                                                    )
+                                                )
+                                                .frame(width: 48, height: 48)
+                                            
+                                            Image(systemName: item.iconName)
+                                                .font(.title3.bold())
+                                                .foregroundStyle(.white)
+                                        }
+                                        
+                                        Spacer()
+                                        
+                                        if appState.isFavorite(item.id) {
+                                            Image(systemName: "star.fill")
+                                                .font(.caption)
+                                                .foregroundStyle(.yellow)
+                                        }
+                                    }
+                                    
+                                    Text(item.title)
                                         .font(.subheadline.bold())
-                                    Text("اختبار السرعة الفعلية على التردد الحالي (\(appState.signal.activeBands.joined(separator: "+")))")
-                                        .font(.caption)
-                                        .opacity(0.85)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    
+                                    Text(item.shortSubtitle)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
                                 }
-                                Spacer()
-                                Image(systemName: "play.circle.fill")
-                                    .font(.title2)
+                                .padding(14)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .liquidGlass(cornerRadius: 20, accent: Color(hex: item.gradientColors[0]))
                             }
-                            .foregroundStyle(.white)
-                            .padding()
-                            .background(appState.selectedTheme.color.gradient)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        }
-                    }
-                    .padding()
-                    .liquidGlass(cornerRadius: 22, accent: appState.selectedTheme.color)
-                    
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("الترددات والدمج الذكي")
-                                .font(.headline)
-                            Spacer()
-                            Text(appState.signal.activeBands.joined(separator: " + "))
-                                .font(.caption.bold())
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(appState.selectedTheme.color.opacity(0.2))
-                                .foregroundStyle(appState.selectedTheme.color)
-                                .clipShape(Capsule())
-                        }
-                        
-                        if !appState.previousBands.isEmpty {
-                            HStack {
-                                Image(systemName: "clock.arrow.circlepath")
-                                    .foregroundStyle(Color(hex: "#00A8FF"))
-                                Text("التردد السابق: \(appState.previousBands.joined(separator: " + "))")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(Color(hex: "#00A8FF"))
-                                Spacer()
-                                Button("استرجاع") {
-                                    appState.revertToPreviousBands()
-                                }
-                                .font(.caption.bold())
-                            }
-                            .padding(8)
-                            .background(Color(hex: "#00A8FF").opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                        }
-                        
-                        HStack(spacing: 10) {
-                            Button {
-                                showBandManager = true
-                            } label: {
-                                Label("اختيار يدوي", systemImage: "slider.horizontal.3")
-                                    .font(.subheadline.bold())
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                                    .background(.ultraThinMaterial)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                            }
-                            
-                            Button {
-                                Task {
-                                    await networkEngine.runSafeComprehensiveBandScan(currentBands: appState.signal.activeBands)
-                                }
-                            } label: {
-                                Label(networkEngine.isScanning ? "يفحص الاستقرار..." : "فحص أفضل تردد", systemImage: "shield.checkered")
-                                    .font(.subheadline.bold())
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                                    .background(appState.selectedTheme.color.opacity(0.22))
-                                    .foregroundStyle(appState.selectedTheme.color)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                            }
-                            .disabled(networkEngine.isScanning)
-                        }
-                        
-                        if networkEngine.isScanning {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ProgressView(value: networkEngine.scanProgress)
-                                    .tint(appState.selectedTheme.color)
-                                Text(networkEngine.scanStatusText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        
-                        if let best = networkEngine.bestSafeBand {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Image(systemName: "checkmark.seal.fill")
-                                        .foregroundStyle(.green)
-                                    Text("أفضل تردد آمن ومستقر: \(best.bandCombo.joined(separator: " + "))")
-                                        .font(.caption.bold())
-                                        .foregroundStyle(.green)
-                                }
-                                Text("SINR: \(best.sinr) dB • RSRP: \(best.rsrp) dBm • Ping: \(best.pingMs)ms")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                
-                                Button {
-                                    appState.applyNewBands(best.bandCombo)
-                                } label: {
-                                    Text("تطبيق التردد الأفضل بأمان")
-                                        .font(.caption.bold())
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 8)
-                                        .background(Color(hex: "#00A8FF"))
-                                        .foregroundStyle(.white)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                                }
-                            }
-                            .padding(12)
-                            .background(.green.opacity(0.1))
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-                    }
-                    .padding()
-                    .liquidGlass(cornerRadius: 22, accent: appState.selectedTheme.color, isHighlighted: appState.showBandChangedGlow)
-                    
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("إعدادات الراوتر الكاملة")
-                            .font(.headline)
-                        
-                        SettingsMenuRow(title: "الأجهزة المتصلة وحظر المتطفلين", subtitle: "\(appState.devices.count) أجهزة متصلة حالياً", icon: "person.2.badge.gearshape.fill", accent: appState.selectedTheme.color) {
-                            showDevicesSheet = true
-                        }
-                        SettingsMenuRow(title: "إعدادات الواي فاي (2.4GHz / 5GHz)", subtitle: "اسم الشبكة، كلمة المرور، شبكة الضيوف، القناة", icon: "wifi", accent: appState.selectedTheme.color) {
-                            showFullSettings = true
-                        }
-                        SettingsMenuRow(title: "وضع الشبكة و APN وقفل البرج (PCI)", subtitle: "5G Only • 5G+4G • تثبيت السيكتور", icon: "antenna.radiowaves.left.and.right", accent: appState.selectedTheme.color) {
-                            showFullSettings = true
-                        }
-                        SettingsMenuRow(title: "الجدار الناري، DNS، وفتح البورتات", subtitle: "Cloudflare 1.1.1.1 • DMZ • UPnP • Bridge Mode", icon: "shield.lefthalf.filled", accent: appState.selectedTheme.color) {
-                            showFullSettings = true
-                        }
-                        SettingsMenuRow(title: "الرسائل القصيرة (SMS) وأكواد الشريحة", subtitle: "قراءة رسائل الشريحة وإرسال أكواد التفعيل", icon: "message.fill", accent: appState.selectedTheme.color) {
-                            showFullSettings = true
                         }
                     }
                 }
                 .padding()
-                .padding(.bottom, 85)
+                .padding(.bottom, 90)
             }
             .navigationTitle("الخدمات")
-            .sheet(isPresented: $showSpeedtestSheet) {
-                EmbeddedSpeedtestView(provider: selectedSpeedProvider)
+            // صفحة تعريف الخدمة (مطابقة للصورة الثانية بالضبط)
+            .sheet(item: $selectedServiceDetail) { serviceItem in
+                ServiceDetailLandingSheet(service: serviceItem) {
+                    selectedServiceDetail = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        appState.recordServiceUsage(serviceItem.id)
+                        activeServiceScreen = serviceItem.id
+                    }
+                }
             }
-            .sheet(isPresented: $showTowersSheet) {
-                NearbyTowersRadarView()
-            }
-            .sheet(isPresented: $showAntennaCompass) {
-                AntennaCompassView()
-            }
-            .sheet(isPresented: $showBandManager) {
-                BandLockSheet()
-            }
-            .sheet(isPresented: $showDevicesSheet) {
-                ConnectedDevicesSheet()
-            }
-            .sheet(isPresented: $showFullSettings) {
-                FullRouterSettingsSheet()
+            // فتح شاشة الخدمة الفعلية بعد الضغط على "استمرار"
+            .sheet(item: Binding(
+                get: { activeServiceScreen.map { ActiveServiceID(id: $0) } },
+                set: { activeServiceScreen = $0?.id }
+            )) { wrapper in
+                switch wrapper.id {
+                case "towers":
+                    NearbyTowersRadarView()
+                case "bands":
+                    BandLockAndScannerSheet(networkEngine: networkEngine)
+                case "compass":
+                    AntennaCompassView()
+                case "speedtest":
+                    DualSpeedtestSheet()
+                case "devices":
+                    ConnectedDevicesSheet()
+                default:
+                    FullRouterSettingsSheet()
+                }
             }
         }
     }
 }
 
-enum SpeedProvider: String, CaseIterable {
-    case fast
-    case speedtest
-    
-    var title: String {
-        switch self {
-        case .fast: return "FAST.com"
-        case .speedtest: return "Speedtest"
-        }
-    }
-    
-    var url: URL {
-        switch self {
-        case .fast: return URL(string: "https://fast.com/ar/")!
-        case .speedtest: return URL(string: "https://www.speedtest.net/ar")!
-        }
-    }
-}
+struct ActiveServiceID: Identifiable { let id: String }
 
-struct EmbeddedSpeedtestView: View {
-    let provider: SpeedProvider
+// صفحة تعريف الخدمة المطابقة للصورة الثانية (أيقونة + اسم + زر المفضلة + وصف + زر استمرار أخضر)
+struct ServiceDetailLandingSheet: View {
+    @EnvironmentObject var appState: AppState
+    let service: ServiceCatalogItem
+    let onContinue: () -> Void
     @Environment(\.dismiss) var dismiss
+    
+    var isFav: Bool {
+        appState.isFavorite(service.id)
+    }
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            // الخلفية العلوية المتدرجة مع أزرار الرجوع والمشاركة
+            ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [
+                        Color(hex: service.gradientColors[0]).opacity(0.65),
+                        Color(hex: service.gradientColors[1]).opacity(0.25),
+                        Color(.systemBackground)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 260)
+                .ignoresSafeArea(edges: .top)
+                
+                VStack(spacing: 16) {
+                    HStack {
+                        ShareLink(item: "خدمة \(service.title) في تطبيق NOIR Signal") {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.body.bold())
+                                .foregroundStyle(.primary)
+                                .padding(10)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        Spacer()
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.body.bold())
+                                .foregroundStyle(.primary)
+                                .padding(10)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
+                    
+                    Spacer().frame(height: 16)
+                    
+                    // أيقونة الخدمة في المنتصف
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: service.gradientColors.map { Color(hex: $0) },
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 82, height: 82)
+                            .shadow(color: Color(hex: service.gradientColors[0]).opacity(0.35), radius: 12, y: 6)
+                        
+                        Image(systemName: service.iconName)
+                            .font(.system(size: 36, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    
+                    // اسم الخدمة
+                    Text(service.title)
+                        .font(.title2.bold())
+                        .foregroundStyle(.primary)
+                    
+                    // كبسولة الإضافة إلى مركز المفضلة
+                    Button {
+                        withAnimation(.spring()) {
+                            appState.toggleFavorite(service.id)
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: isFav ? "checkmark" : "plus")
+                                .font(.subheadline.bold())
+                            Text(isFav ? "تمت الإضافة إلى مركز المفضلة" : "إضافة إلى مركز المفضلة")
+                                .font(.subheadline.bold())
+                        }
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                        .background(Color(.secondarySystemBackground), in: Capsule())
+                    }
+                }
+            }
+            
+            Divider()
+                .padding(.vertical, 16)
+            
+            // قسم الوصف الترحيبي
+            VStack(alignment: .leading, spacing: 10) {
+                Text("أهلاً بك في خدمة \(service.title)!")
+                    .font(.headline.bold())
+                    .foregroundStyle(.primary)
+                
+                Text(service.description)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(5)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24)
+            
+            // زر استمرار الأخضر العريض مطابق للصورة الثانية
+            Button(action: onContinue) {
+                Text("استمرار")
+                    .font(.headline.bold())
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(Color(hex: "#16A34A"), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 28)
+            
+            Spacer()
+        }
+        .background(Color(.systemBackground))
+    }
+}
+
+struct BandLockAndScannerSheet: View {
+    @EnvironmentObject var appState: AppState
+    @ObservedObject var networkEngine: RouterNetworkEngine
+    @Environment(\.dismiss) var dismiss
+    let all4G = ["B1", "B3", "B7", "B8", "B20", "B28", "B38", "B40", "B41"]
+    let all5G = ["N1", "N3", "N28", "N41", "N77", "N78"]
+    @State private var selectedBands: Set<String> = []
     
     var body: some View {
         NavigationStack {
-            WebViewWrapper(url: provider.url)
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(provider.title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("إغلاق") { dismiss() }
+            List {
+                Section("الفحص الذكي الآمن") {
+                    Button {
+                        Task {
+                            await networkEngine.runSafeComprehensiveBandScan(currentBands: appState.signal.activeBands)
+                        }
+                    } label: {
+                        Label(networkEngine.isScanning ? "يفحص استقرار الترددات..." : "فحص أفضل تردد قبل التغيير", systemImage: "shield.checkered")
+                            .bold()
+                    }
+                    .disabled(networkEngine.isScanning)
+                    
+                    if networkEngine.isScanning {
+                        ProgressView(value: networkEngine.scanProgress)
+                        Text(networkEngine.scanStatusText).font(.caption)
+                    }
+                    
+                    if let best = networkEngine.bestSafeBand {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("الأفضل: \(best.bandCombo.joined(separator: " + ")) (SINR: \(best.sinr)dB)")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.green)
+                            Button("تطبيق التردد الأفضل") {
+                                appState.applyNewBands(best.bandCombo)
+                                dismiss()
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
                     }
                 }
+                
+                Section("ترددات 5G") {
+                    ForEach(all5G, id: \.self) { band in
+                        Toggle(band, isOn: Binding(
+                            get: { selectedBands.contains(band) },
+                            set: { if $0 { selectedBands.insert(band) } else { selectedBands.remove(band) } }
+                        ))
+                    }
+                }
+                
+                Section("ترددات 4G LTE") {
+                    ForEach(all4G, id: \.self) { band in
+                        Toggle(band, isOn: Binding(
+                            get: { selectedBands.contains(band) },
+                            set: { if $0 { selectedBands.insert(band) } else { selectedBands.remove(band) } }
+                        ))
+                    }
+                }
+            }
+            .onAppear { selectedBands = Set(appState.signal.activeBands) }
+            .navigationTitle("الترددات والدمج")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("تطبيق") {
+                        appState.applyNewBands(Array(selectedBands))
+                        dismiss()
+                    }
+                    .bold()
+                }
+            }
+        }
+    }
+}
+
+struct DualSpeedtestSheet: View {
+    @Environment(\.dismiss) var dismiss
+    @State private var provider = 0
+    
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker("المزود", selection: $provider) {
+                    Text("FAST.com").tag(0)
+                    Text("Speedtest").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding()
+                
+                WebViewWrapper(url: URL(string: provider == 0 ? "https://fast.com/ar/" : "https://www.speedtest.net/ar")!)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .navigationTitle("فحص السرعة")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("إغلاق") { dismiss() }
+                }
+            }
         }
     }
 }
@@ -290,50 +395,6 @@ struct MetricBox: View {
         .frame(maxWidth: .infinity)
         .padding()
         .liquidGlass(cornerRadius: 16, accent: color)
-    }
-}
-
-struct BandLockSheet: View {
-    @EnvironmentObject var appState: AppState
-    @Environment(\.dismiss) var dismiss
-    let all4G = ["B1", "B3", "B7", "B8", "B20", "B28", "B38", "B40", "B41"]
-    let all5G = ["N1", "N3", "N28", "N41", "N77", "N78"]
-    @State private var selectedBands: Set<String> = []
-    
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("ترددات 5G") {
-                    ForEach(all5G, id: \.self) { band in
-                        Toggle(band, isOn: Binding(
-                            get: { selectedBands.contains(band) },
-                            set: { if $0 { selectedBands.insert(band) } else { selectedBands.remove(band) } }
-                        ))
-                    }
-                }
-                Section("ترددات 4G LTE") {
-                    ForEach(all4G, id: \.self) { band in
-                        Toggle(band, isOn: Binding(
-                            get: { selectedBands.contains(band) },
-                            set: { if $0 { selectedBands.insert(band) } else { selectedBands.remove(band) } }
-                        ))
-                    }
-                }
-            }
-            .onAppear {
-                selectedBands = Set(appState.signal.activeBands)
-            }
-            .navigationTitle("دمج وتثبيت الترددات")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("تطبيق") {
-                        appState.applyNewBands(Array(selectedBands))
-                        dismiss()
-                    }
-                    .bold()
-                }
-            }
-        }
     }
 }
 
@@ -392,7 +453,7 @@ struct FullRouterSettingsSheet: View {
                         Text("5G Only (SA/NSA)").tag("5G Only (SA/NSA)")
                         Text("4G Only").tag("4G Only")
                     }
-                    TextField("قفل رقم السيكتور PCI (اتركه فارغاً للتلقائي)", text: $appState.lockedPCI)
+                    TextField("قفل رقم السيكتور PCI", text: $appState.lockedPCI)
                         .keyboardType(.numberPad)
                     Toggle("مراقب ثبات 5G N78 التلقائي", isOn: $appState.watchdog5GEnabled)
                     TextField("DNS مخصص", text: $dnsServer)
@@ -417,67 +478,6 @@ struct FullRouterSettingsSheet: View {
                         .bold()
                 }
             }
-        }
-    }
-}
-
-struct ServiceActionCard: View {
-    let title: String
-    let subtitle: String
-    let icon: String
-    let accent: Color
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .foregroundStyle(accent)
-                Text(title)
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            .liquidGlass(cornerRadius: 18, accent: accent)
-        }
-    }
-}
-
-struct SettingsMenuRow: View {
-    let title: String
-    let subtitle: String
-    let icon: String
-    let accent: Color
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.title3)
-                    .foregroundStyle(accent)
-                    .frame(width: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.left")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-            .liquidGlass(cornerRadius: 16, accent: accent)
         }
     }
 }
