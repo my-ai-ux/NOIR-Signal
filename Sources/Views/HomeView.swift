@@ -4,11 +4,8 @@ struct HomeView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var liveEngine = RouterNetworkEngine()
     @State private var selectedRouterForSettings: Int?
-    @State private var showThemeSheet = false
     @State private var showAddRouterSheet = false
     @State private var selectedFavoriteService: ServiceCatalogItem?
-    
-    let liveTimer = Timer.publish(every: 3.0, on: .main, in: .common).autoconnect()
     
     var favoriteItems: [ServiceCatalogItem] {
         appState.allServicesCatalog.filter { appState.favoriteServiceIDs.contains($0.id) }
@@ -30,231 +27,199 @@ struct HomeView: View {
     }
     
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 22) {
-                    // 1. بطاقة الاستهلاك القابلة للسحب يمين/يسار (تتزامن تلقائياً مع قسم الراوترات تحتها)
-                    VStack(spacing: 8) {
-                        TabView(selection: $appState.activeRouterIndex.animation(.spring(response: 0.4, dampingFraction: 0.8))) {
-                            ForEach(appState.routers.indices, id: \.self) { idx in
-                                ConsumptionHeaderCard(router: appState.routers[idx])
-                                    .padding(.horizontal, 2)
-                                    .tag(idx)
-                            }
-                        }
-                        .tabViewStyle(.page(indexDisplayMode: .automatic))
-                        .frame(height: 192)
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 22) {
+                // 1. بطاقة الاستهلاك العلوي القابلة للسحب يمين/يسار (بدون أي شريط عنوان علوي)
+                TabView(selection: $appState.activeRouterIndex.animation(.spring(response: 0.35, dampingFraction: 0.8))) {
+                    ForEach(appState.routers.indices, id: \.self) { idx in
+                        ConsumptionHeaderCard(router: appState.routers[idx])
+                            .padding(.horizontal, 2)
+                            .tag(idx)
                     }
-                    
-                    // 2. قسم الراوترات (يتحرك تلقائياً عند سحب بطاقة الاستهلاك فوق، ويفتح إعدادات الراوتر عند الضغط)
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("الراوترات")
-                                .font(.title3.bold())
-                            Spacer()
-                            Button {
-                                showAddRouterSheet = true
-                            } label: {
-                                Label("إضافة راوتر", systemImage: "plus.circle.fill")
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(appState.selectedTheme.color)
-                            }
-                        }
-                        
-                        ScrollViewReader { proxy in
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 14) {
-                                    ForEach(appState.routers.indices, id: \.self) { idx in
-                                        RouterCardItem(
-                                            router: appState.routers[idx],
-                                            isSelected: idx == appState.activeRouterIndex,
-                                            accent: appState.selectedTheme.color,
-                                            onTapRouter: {
-                                                withAnimation {
-                                                    appState.activeRouterIndex = idx
-                                                }
-                                                selectedRouterForSettings = idx
-                                            }
-                                        )
-                                        .id(idx)
-                                    }
-                                }
-                            }
-                            .onChange(of: appState.activeRouterIndex) { _, newIndex in
-                                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                                    proxy.scrollTo(newIndex, anchor: .center)
-                                }
-                            }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .automatic))
+                .frame(height: 192)
+                
+                // 2. قسم الراوترات (مجسمات واقعية سريعة + تزامن تلقائي مع السحب فوق)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("الراوترات")
+                            .font(.title3.bold())
+                            .foregroundStyle(.black)
+                        Spacer()
+                        Button {
+                            showAddRouterSheet = true
+                        } label: {
+                            Label("إضافة راوتر", systemImage: "plus.circle.fill")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.black)
                         }
                     }
                     
-                    // 3. المفضلة (أيقونات والاسم فقط)
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("المفضلة")
-                                .font(.title3.bold())
-                            Spacer()
-                            Button("تعديل") {
-                                appState.selectedTab = 1
-                            }
-                            .font(.caption.bold())
-                            .foregroundStyle(appState.selectedTheme.color)
-                        }
-                        
-                        if favoriteItems.isEmpty {
-                            Text("لا توجد خدمات في المفضلة حالياً.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding()
-                                .frame(maxWidth: .infinity)
-                                .liquidGlass(cornerRadius: 16, accent: appState.selectedTheme.color)
-                        } else {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 14) {
-                                    ForEach(favoriteItems) { item in
-                                        Button {
-                                            appState.recordServiceUsage(item.id)
-                                            selectedFavoriteService = item
-                                        } label: {
-                                            VStack(spacing: 10) {
-                                                ZStack {
-                                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                                        .fill(
-                                                            LinearGradient(
-                                                                colors: item.gradientColors.map { Color(hex: $0) },
-                                                                startPoint: .topLeading,
-                                                                endPoint: .bottomTrailing
-                                                            )
-                                                        )
-                                                        .frame(width: 52, height: 52)
-                                                    
-                                                    Image(systemName: item.iconName)
-                                                        .font(.title3.bold())
-                                                        .foregroundStyle(.white)
-                                                }
-                                                
-                                                Text(item.title)
-                                                    .font(.caption.bold())
-                                                    .foregroundStyle(.primary)
-                                                    .lineLimit(1)
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 14) {
+                                ForEach(appState.routers.indices, id: \.self) { idx in
+                                    RouterCardItem(
+                                        router: appState.routers[idx],
+                                        isSelected: idx == appState.activeRouterIndex,
+                                        onTapRouter: {
+                                            withAnimation {
+                                                appState.activeRouterIndex = idx
                                             }
-                                            .frame(width: 112, height: 115)
-                                            .liquidGlass(cornerRadius: 20, accent: Color(hex: item.gradientColors[0]))
+                                            selectedRouterForSettings = idx
                                         }
-                                    }
+                                    )
+                                    .id(idx)
                                 }
                             }
                         }
+                        .onChange(of: appState.activeRouterIndex) { _, newIndex in
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                proxy.scrollTo(newIndex, anchor: .center)
+                            }
+                        }
+                    }
+                }
+                
+                // 3. المفضلة (أيقونات والاسم فقط)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("المفضلة")
+                            .font(.title3.bold())
+                            .foregroundStyle(.black)
+                        Spacer()
+                        Button("تعديل") {
+                            appState.selectedTab = 1
+                        }
+                        .font(.caption.bold())
+                        .foregroundStyle(.black.opacity(0.6))
                     }
                     
-                    // 4. الأكثر استخداماً
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("الأكثر استخداماً")
-                            .font(.title3.bold())
-                        
-                        VStack(spacing: 10) {
-                            ForEach(sortedMostUsed.prefix(3), id: \.item.id) { entry in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 14) {
+                            ForEach(favoriteItems) { item in
                                 Button {
-                                    appState.recordServiceUsage(entry.item.id)
-                                    selectedFavoriteService = entry.item
+                                    appState.recordServiceUsage(item.id)
+                                    selectedFavoriteService = item
                                 } label: {
-                                    HStack {
-                                        Image(systemName: entry.item.iconName)
-                                            .foregroundStyle(Color(hex: entry.item.gradientColors[0]))
-                                            .frame(width: 28)
-                                        Text(entry.item.title)
-                                            .font(.subheadline.bold())
-                                            .foregroundStyle(.primary)
-                                        Spacer()
-                                        Text("\(entry.count) مرات")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                        Image(systemName: "chevron.left")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                    VStack(spacing: 10) {
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                                .fill(
+                                                    LinearGradient(
+                                                        colors: item.gradientColors.map { Color(hex: $0) },
+                                                        startPoint: .topLeading,
+                                                        endPoint: .bottomTrailing
+                                                    )
+                                                )
+                                                .frame(width: 52, height: 52)
+                                            
+                                            Image(systemName: item.iconName)
+                                                .font(.title3.bold())
+                                                .foregroundStyle(.white)
+                                        }
+                                        
+                                        Text(item.title)
+                                            .font(.caption.bold())
+                                            .foregroundStyle(.black)
+                                            .lineLimit(1)
                                     }
-                                    .padding()
-                                    .liquidGlass(cornerRadius: 16, accent: appState.selectedTheme.color)
+                                    .frame(width: 112, height: 115)
+                                    .liquidGlass(cornerRadius: 20)
                                 }
                             }
                         }
                     }
+                }
+                
+                // 4. الأكثر استخداماً
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("الأكثر استخداماً")
+                        .font(.title3.bold())
+                        .foregroundStyle(.black)
                     
-                    // 5. آخر التعديلات
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("الأكثر تعديلاً")
-                            .font(.title3.bold())
-                        
-                        VStack(spacing: 10) {
-                            ForEach(sortedMostModified.prefix(4), id: \.title) { mod in
+                    VStack(spacing: 10) {
+                        ForEach(sortedMostUsed.prefix(3), id: \.item.id) { entry in
+                            Button {
+                                appState.recordServiceUsage(entry.item.id)
+                                selectedFavoriteService = entry.item
+                            } label: {
                                 HStack {
-                                    Image(systemName: "slider.horizontal.3")
-                                        .foregroundStyle(appState.selectedTheme.color)
+                                    Image(systemName: entry.item.iconName)
+                                        .foregroundStyle(.black)
                                         .frame(width: 28)
-                                    Text(mod.title)
+                                    Text(entry.item.title)
                                         .font(.subheadline.bold())
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(.black)
                                     Spacer()
-                                    Text("\(mod.count) تعديل")
-                                        .font(.caption.bold())
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 4)
-                                        .background(appState.selectedTheme.color.opacity(0.15))
-                                        .foregroundStyle(appState.selectedTheme.color)
-                                        .clipShape(Capsule())
+                                    Text("\(entry.count) مرات")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.left")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
                                 .padding()
-                                .liquidGlass(cornerRadius: 16, accent: appState.selectedTheme.color)
+                                .liquidGlass(cornerRadius: 16)
                             }
                         }
                     }
                 }
-                .padding()
-                .padding(.bottom, 88)
-            }
-            .scrollContentBackground(.hidden)
-            .navigationTitle("NOIR Signal")
-            .task {
-                if let updated = await liveEngine.autoDiscoverAndFetch(router: appState.activeRouter) {
-                    appState.signal = updated
-                    appState.isRouterLiveConnected = true
-                    appState.routerConnectionStatus = "متصل بالراوتر"
-                }
-            }
-            .onReceive(liveTimer) { _ in
-                Task {
-                    if let updated = await liveEngine.autoDiscoverAndFetch(router: appState.activeRouter) {
-                        appState.signal = updated
-                        appState.isRouterLiveConnected = true
-                        appState.routerConnectionStatus = "متصل بالراوتر"
+                
+                // 5. الأكثر تعديلاً
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("الأكثر تعديلاً")
+                        .font(.title3.bold())
+                        .foregroundStyle(.black)
+                    
+                    VStack(spacing: 10) {
+                        ForEach(sortedMostModified.prefix(4), id: \.title) { mod in
+                            HStack {
+                                Image(systemName: "slider.horizontal.3")
+                                    .foregroundStyle(.black)
+                                    .frame(width: 28)
+                                Text(mod.title)
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(.black)
+                                Spacer()
+                                Text("\(mod.count) تعديل")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(Color.black.opacity(0.06))
+                                    .foregroundStyle(.black)
+                                    .clipShape(Capsule())
+                            }
+                            .padding()
+                            .liquidGlass(cornerRadius: 16)
+                        }
                     }
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showThemeSheet = true
-                    } label: {
-                        Image(systemName: "paintpalette.fill")
-                            .foregroundStyle(appState.selectedTheme.color)
-                    }
-                }
+            .padding(.horizontal)
+            .padding(.top, 12)
+            .padding(.bottom, 100)
+        }
+        .background(Color.white)
+        .task {
+            if let updated = await liveEngine.autoDiscoverAndFetch(router: appState.activeRouter) {
+                appState.signal = updated
+                appState.isRouterLiveConnected = true
+                appState.routerConnectionStatus = "متصل بالراوتر"
             }
-            .sheet(item: Binding(
-                get: { selectedRouterForSettings.map { IndexedRouter(id: $0) } },
-                set: { selectedRouterForSettings = $0?.id }
-            )) { item in
-                SpecificRouterSettingsSheet(router: $appState.routers[item.id])
-            }
-            .sheet(isPresented: $showThemeSheet) {
-                ThemePickerSheet()
-            }
-            .sheet(isPresented: $showAddRouterSheet) {
-                AddRouterSheet()
-            }
-            .sheet(item: $selectedFavoriteService) { item in
-                ServiceDestinationRouter(serviceID: item.id, networkEngine: liveEngine)
-            }
+        }
+        .sheet(item: Binding(
+            get: { selectedRouterForSettings.map { IndexedRouter(id: $0) } },
+            set: { selectedRouterForSettings = $0?.id }
+        )) { item in
+            SpecificRouterSettingsSheet(router: $appState.routers[item.id])
+        }
+        .sheet(isPresented: $showAddRouterSheet) {
+            AddRouterSheet()
+        }
+        .sheet(item: $selectedFavoriteService) { item in
+            ServiceDestinationRouter(serviceID: item.id, networkEngine: liveEngine)
         }
     }
 }
@@ -288,19 +253,20 @@ struct ConsumptionHeaderCard: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(appState.currentCarrierColor.opacity(0.16))
+                .background(appState.currentCarrierColor.opacity(0.14))
                 .clipShape(Capsule())
                 
                 Spacer()
                 
                 Text("\(Int(progress * 100))%")
                     .font(.subheadline.bold())
-                    .foregroundStyle(appState.currentCarrierColor)
+                    .foregroundStyle(.black)
             }
             
             HStack(alignment: .firstTextBaseline) {
                 Text(String(format: "%.1f", router.consumedGB))
                     .font(.system(size: 40, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.black)
                 Text("جيجابايت مستهلكة")
                     .font(.subheadline.bold())
                     .foregroundStyle(.secondary)
@@ -319,51 +285,41 @@ struct ConsumptionHeaderCard: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.secondary.opacity(0.2))
+                        .fill(Color.black.opacity(0.08))
                         .frame(height: 11)
                     
                     Capsule()
-                        .fill(appState.currentCarrierColor.gradient)
+                        .fill(appState.currentCarrierColor)
                         .frame(width: geo.size.width * progress, height: 11)
-                        .animation(.spring(response: 0.5), value: progress)
                 }
             }
             .frame(height: 11)
             .padding(.top, 2)
         }
         .padding(16)
-        .liquidGlass(cornerRadius: 24, accent: appState.currentCarrierColor)
+        .liquidGlass(cornerRadius: 24, borderColor: Color.black.opacity(0.1))
     }
 }
 
 struct RouterCardItem: View {
     let router: RouterProfile
     let isSelected: Bool
-    let accent: Color
     let onTapRouter: () -> Void
     
     var body: some View {
         Button(action: onTapRouter) {
             VStack(alignment: .leading, spacing: 10) {
-                AsyncImage(url: URL(string: router.resolvedImageURL)) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 150, height: 110)
-                            .rotation3DEffect(.degrees(isSelected ? 8 : 0), axis: (x: 0, y: 1, z: 0))
-                    default:
-                        Image(systemName: "wifi.router.fill")
-                            .font(.system(size: 54))
-                            .foregroundStyle(accent)
-                            .frame(width: 150, height: 110)
-                    }
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color(hex: "#F8FAFC"))
+                        .frame(width: 156, height: 112)
+                    
+                    RouterHardwareBodyGraphic(brand: router.brand, model: router.model, scale: 0.72)
                 }
                 
                 Text(router.name)
                     .font(.subheadline.bold())
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.black)
                     .lineLimit(1)
                 
                 Text(router.model)
@@ -374,7 +330,7 @@ struct RouterCardItem: View {
                 HStack {
                     Label("\(router.connectedDevicesCount) متصل", systemImage: "person.2.fill")
                         .font(.caption2.bold())
-                        .foregroundStyle(accent)
+                        .foregroundStyle(.black)
                     Spacer()
                     Image(systemName: "gearshape.fill")
                         .font(.caption)
@@ -382,8 +338,12 @@ struct RouterCardItem: View {
                 }
             }
             .padding(12)
-            .frame(width: 185)
-            .liquidGlass(cornerRadius: 22, accent: accent, isHighlighted: isSelected)
+            .frame(width: 180)
+            .liquidGlass(
+                cornerRadius: 22,
+                borderColor: isSelected ? Color.black : Color.black.opacity(0.08),
+                borderWidth: isSelected ? 1.8 : 1
+            )
         }
     }
 }
@@ -400,19 +360,20 @@ struct SpecificRouterSettingsSheet: View {
                 Section {
                     ZStack(alignment: .bottomTrailing) {
                         Interactive3DRouterImageView(
-                            imageURL: router.resolvedImageURL,
+                            brand: router.brand,
+                            model: router.model,
                             isModified: router.isModified || router.hasFactoryMIMO,
-                            portCount: (router.modType == .mimo4x4) ? 4 : 2,
-                            accent: appState.selectedTheme.color
+                            portCount: (router.modType == .mimo4x4) ? 4 : 2
                         )
-                        .frame(height: 240)
+                        .frame(height: 230)
                         .frame(maxWidth: .infinity)
                         
                         Label("اسحب للتحريك 3D", systemImage: "arrow.triangle.2.circlepath")
                             .font(.caption2.bold())
+                            .foregroundStyle(.black)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(.ultraThinMaterial, in: Capsule())
+                            .background(Color.black.opacity(0.06), in: Capsule())
                     }
                 }
                 
@@ -475,57 +436,7 @@ struct SpecificRouterSettingsSheet: View {
                         dismiss()
                     }
                     .bold()
-                }
-            }
-        }
-    }
-}
-
-struct ThemePickerSheet: View {
-    @EnvironmentObject var appState: AppState
-    @Environment(\.dismiss) var dismiss
-    
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("نمط العرض") {
-                    Picker("المظهر", selection: $appState.appearanceMode) {
-                        ForEach(AppearanceMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-                
-                Section("الألوان (16 لون)") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 14) {
-                        ForEach(ThemeAccent.allThemes) { theme in
-                            Button {
-                                appState.selectedTheme = theme
-                            } label: {
-                                VStack(spacing: 6) {
-                                    Circle()
-                                        .fill(theme.color)
-                                        .frame(width: 38, height: 38)
-                                        .overlay(
-                                            Circle()
-                                                .stroke(.white, lineWidth: appState.selectedTheme.id == theme.id ? 3 : 0)
-                                        )
-                                    Text(theme.name)
-                                        .font(.caption2)
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.vertical, 8)
-                }
-            }
-            .navigationTitle("المظهر والألوان")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("تم") { dismiss() }
+                    .foregroundStyle(.black)
                 }
             }
         }
@@ -560,7 +471,7 @@ struct AddRouterSheet: View {
                     .onChange(of: brand) { _, newBrand in
                         switch newBrand {
                         case .zte: ipAddress = "192.168.0.1"
-                        case .nokia, .tplink, .asus: ipAddress = "192.168.1.1"
+                        case .nokia, .tplink: ipAddress = "192.168.1.1"
                         default: ipAddress = "192.168.8.1"
                         }
                     }
@@ -594,6 +505,7 @@ struct AddRouterSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("إلغاء") { dismiss() }
+                        .foregroundStyle(.black)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("حفظ") {
@@ -621,6 +533,7 @@ struct AddRouterSheet: View {
                         dismiss()
                     }
                     .bold()
+                    .foregroundStyle(.black)
                 }
             }
         }
