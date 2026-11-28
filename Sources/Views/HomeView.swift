@@ -160,7 +160,7 @@ struct HomeView: View {
                         }
                     }
                     
-                    // 5. الأكثر تعديلاً (يعرض أكثر الإعدادات اللي عدلتها في التطبيق)
+                    // 5. الأكثر تعديلاً
                     VStack(alignment: .leading, spacing: 12) {
                         Text("الأكثر تعديلاً")
                             .font(.title3.bold())
@@ -218,7 +218,6 @@ struct HomeView: View {
                     }
                 }
             }
-            // فتح الإعدادات الخاصة بالراوتر المضغوط عليه + مجسم 3D
             .sheet(item: Binding(
                 get: { selectedRouterForSettings.map { IndexedRouter(id: $0) } },
                 set: { selectedRouterForSettings = $0?.id }
@@ -232,22 +231,7 @@ struct HomeView: View {
                 AddRouterSheet()
             }
             .sheet(item: $selectedFavoriteService) { item in
-                switch item.id {
-                case "towers", "ar_camera":
-                    NearbyTowersRadarView()
-                case "bands":
-                    BandLockAndScannerSheet(networkEngine: liveEngine)
-                case "compass":
-                    AntennaCompassView()
-                case "fast_test":
-                    SingleSpeedtestSheet(title: "FAST.com", urlString: "https://fast.com/ar/")
-                case "speedtest_ookla":
-                    SingleSpeedtestSheet(title: "Speedtest", urlString: "https://www.speedtest.net/ar")
-                case "devices":
-                    ConnectedDevicesSheet()
-                default:
-                    FullRouterSettingsSheet()
-                }
+                ServiceDestinationRouter(serviceID: item.id, networkEngine: liveEngine)
             }
         }
     }
@@ -382,7 +366,6 @@ struct RouterCardItem: View {
     }
 }
 
-// صفحة الإعدادات الخاصة بالراوتر عند الضغط عليه من الرئيسية + تحريك صورته 3D
 struct SpecificRouterSettingsSheet: View {
     @EnvironmentObject var appState: AppState
     @Binding var router: RouterProfile
