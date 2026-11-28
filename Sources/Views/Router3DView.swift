@@ -10,16 +10,10 @@ struct Router3DInspectorView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    // مشهد 3D تفاعلي 360 درجة
                     ZStack(alignment: .bottomTrailing) {
                         RouterSceneKitContainer(router: router, accentHex: appState.selectedTheme.hex)
                             .frame(height: 320)
-                            .background(.ultraThinMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                    .stroke(appState.selectedTheme.color.opacity(0.4), lineWidth: 1)
-                            )
+                            .liquidGlass(cornerRadius: 24, accent: appState.selectedTheme.color)
                         
                         Label("اسحب للتدوير 360°", systemImage: "arrow.triangle.2.circlepath")
                             .font(.caption.bold())
@@ -30,7 +24,6 @@ struct Router3DInspectorView: View {
                             .padding(12)
                     }
                     
-                    // بطاقة فحص دعم انتينا الميمو
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Image(systemName: (router.hasFactoryMIMO || router.isModified) ? "antenna.radiowaves.left.and.right" : "exclamationmark.triangle.fill")
@@ -52,10 +45,8 @@ struct Router3DInspectorView: View {
                             .foregroundStyle(.secondary)
                     }
                     .padding()
-                    .background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .liquidGlass(cornerRadius: 20, accent: appState.selectedTheme.color)
                     
-                    // قسم تعديل الراوتر وتركيب منافذ انتينا
                     VStack(alignment: .leading, spacing: 16) {
                         Toggle(isOn: $router.isModified.animation()) {
                             VStack(alignment: .leading, spacing: 4) {
@@ -101,8 +92,7 @@ struct Router3DInspectorView: View {
                         }
                     }
                     .padding()
-                    .background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .liquidGlass(cornerRadius: 20, accent: appState.selectedTheme.color)
                 }
                 .padding()
             }
@@ -139,7 +129,6 @@ struct RouterSceneKitContainer: UIViewRepresentable {
         let scene = SCNScene()
         let bodyNode = SCNNode()
         
-        // جسم الراوتر حسب الشركة
         let geometry: SCNGeometry
         switch router.brand {
         case .huawei:
@@ -147,11 +136,13 @@ struct RouterSceneKitContainer: UIViewRepresentable {
             cylinder.radialSegmentCount = 48
             geometry = cylinder
         case .zte:
-            let box = SCNBox(width: 1.4, height: 2.1, length: 0.65, chamferRadius: 0.18)
-            geometry = box
+            geometry = SCNBox(width: 1.4, height: 2.1, length: 0.65, chamferRadius: 0.18)
+        case .nokia:
+            let cylinder = SCNCylinder(radius: 0.85, height: 2.0)
+            cylinder.radialSegmentCount = 48
+            geometry = cylinder
         default:
-            let box = SCNBox(width: 1.5, height: 2.0, length: 0.8, chamferRadius: 0.22)
-            geometry = box
+            geometry = SCNBox(width: 1.5, height: 2.0, length: 0.8, chamferRadius: 0.22)
         }
         
         let bodyMaterial = SCNMaterial()
@@ -161,7 +152,6 @@ struct RouterSceneKitContainer: UIViewRepresentable {
         geometry.materials = [bodyMaterial]
         bodyNode.geometry = geometry
         
-        // شريط إضاءة LED أمامي بلون الثيم المختار
         let ledBox = SCNBox(width: 0.08, height: 0.65, length: 0.05, chamferRadius: 0.02)
         let ledMat = SCNMaterial()
         ledMat.diffuse.contents = UIColor(Color(hex: accentHex))
@@ -171,7 +161,6 @@ struct RouterSceneKitContainer: UIViewRepresentable {
         ledNode.position = SCNVector3(0, 0.2, 0.74)
         bodyNode.addChildNode(ledNode)
         
-        // إضافة منافذ الانتينا الذهبية في الخلف عند تفعيل التعديل أو الدعم المصنعي
         if router.isModified || router.hasFactoryMIMO {
             let portCount = (router.modType == .mimo4x4) ? 4 : 2
             let goldMat = SCNMaterial()
@@ -190,7 +179,6 @@ struct RouterSceneKitContainer: UIViewRepresentable {
             }
         }
         
-        // تدوير مبدئي لإظهار الزاوية الثلاثية الأبعاد
         bodyNode.eulerAngles = SCNVector3(0.15, -0.55, 0)
         scene.rootNode.addChildNode(bodyNode)
         return scene
