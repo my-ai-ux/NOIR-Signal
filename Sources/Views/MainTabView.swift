@@ -4,22 +4,33 @@ struct MainTabView: View {
     @EnvironmentObject var appState: AppState
     
     var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack(alignment: .top) {
             TabView(selection: $appState.selectedTab) {
                 HomeView()
+                    .tabItem {
+                        Label("الرئيسية", systemImage: "house.fill")
+                    }
                     .tag(0)
+                
                 ServicesView()
+                    .tabItem {
+                        Label("الخدمات", systemImage: "square.grid.2x2.fill")
+                    }
                     .tag(1)
+                
                 ForumPlaceholderView()
+                    .tabItem {
+                        Label("المنتدى", systemImage: "bubble.left.and.bubble.right.fill")
+                    }
                     .tag(2)
+                
+                SettingsPlaceholderView()
+                    .tabItem {
+                        Label("الإعدادات", systemImage: "gearshape.fill")
+                    }
+                    .tag(3)
             }
-            .toolbar(.hidden, for: .tabBar)
-            .ignoresSafeArea(edges: .bottom)
-            
-            // شريط التنقل السفلي بنظام Liquid Glass iOS 27
-            IOS27LiquidGlassTabBar(selectedTab: $appState.selectedTab, accent: appState.selectedTheme.color)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 10)
+            .accentColor(appState.selectedTheme.color)
             
             if appState.showBandChangedGlow {
                 BandChangedEdgeOverlay(
@@ -38,102 +49,28 @@ struct MainTabView: View {
                 .zIndex(99)
             }
         }
-        .ignoresSafeArea(.keyboard)
     }
 }
 
-struct IOS27LiquidGlassTabBar: View {
-    @Binding var selectedTab: Int
-    let accent: Color
-    @Namespace private var glassNamespace
-    
-    let items: [(icon: String, title: String)] = [
-        ("house.fill", "الرئيسية"),
-        ("square.grid.2x2.fill", "الخدمات"),
-        ("bubble.left.and.bubble.right.fill", "المنتدى")
-    ]
+struct SettingsPlaceholderView: View {
+    @EnvironmentObject var appState: AppState
     
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(0..<items.count, id: \.self) { index in
-                let isSelected = selectedTab == index
-                Button {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) {
-                        selectedTab = index
-                    }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: items[index].icon)
-                            .font(.system(size: 19, weight: .semibold))
-                            .symbolEffect(.bounce, value: isSelected)
-                        Text(items[index].title)
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .foregroundStyle(isSelected ? accent : .primary.opacity(0.7))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background {
-                        if isSelected {
-                            // قطرة الزجاج السائل المتحركة تحت التبويب المختار
-                            Capsule()
-                                .fill(.ultraThinMaterial)
-                                .overlay(
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [.white.opacity(0.75), accent.opacity(0.14), .white.opacity(0.25)],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                )
-                                .overlay(
-                                    Capsule()
-                                        .stroke(
-                                            LinearGradient(
-                                                colors: [.white.opacity(0.95), .white.opacity(0.2), accent.opacity(0.45)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            ),
-                                            lineWidth: 1.2
-                                        )
-                                )
-                                .shadow(color: accent.opacity(0.22), radius: 8, y: 3)
-                                .matchedGeometryEffect(id: "liquidDrop", in: glassNamespace)
-                        }
-                    }
-                }
+        NavigationStack {
+            VStack(spacing: 16) {
+                Image(systemName: "gearshape.2.fill")
+                    .font(.system(size: 56))
+                    .foregroundStyle(appState.selectedTheme.color)
+                Text("الإعدادات العامة")
+                    .font(.title2.bold())
+                Text("قريباً — سيتم إضافة إعدادات الحساب، النسخ الاحتياطي، والتنبيهات المتقدمة هنا.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
             }
+            .navigationTitle("الإعدادات")
         }
-        .padding(5)
-        // جسم الكبسولة الزجاجية السائلة الشفافة (Liquid Glass Shell)
-        .background {
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.white.opacity(0.45), .white.opacity(0.08), .white.opacity(0.22)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                )
-        }
-        .overlay(
-            // لمعة الحافة الزجاجية المحيطة بالكبسولة
-            Capsule()
-                .stroke(
-                    LinearGradient(
-                        colors: [.white.opacity(0.9), .black.opacity(0.08), .white.opacity(0.6)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1.3
-                )
-        )
-        .shadow(color: .black.opacity(0.14), radius: 18, x: 0, y: 8)
     }
 }
 
@@ -201,7 +138,7 @@ struct BandChangedEdgeOverlay: View {
             )
             .shadow(color: Color(hex: "#00A8FF").opacity(0.35), radius: 12, y: 4)
             .padding(.horizontal, 16)
-            .padding(.top, 54)
+            .padding(.top, 10)
         }
     }
 }
