@@ -40,10 +40,11 @@ struct CellTowerInfo: Identifiable {
     }
 }
 
-class CompassAndAudioManager: NSObject, ObservableObject, CLLocationManagerDelegate {
+@MainActor
+class CompassAndAudioManager: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     private let locationManager = CLLocationManager()
     @Published var heading: Double = 0.0
-    @Published var userCoordinate = CLLocationCoordinate2D(latitude: 25.8694, longitude: 43.4973)
+    @Published var userCoordinate = CLLocationCoordinate2D(latitude: 26.3260, longitude: 43.9750)
     @Published var isSoundEnabled: Bool = false {
         didSet {
             if isSoundEnabled { startBeepLoop() } else { stopBeepLoop() }
@@ -63,24 +64,19 @@ class CompassAndAudioManager: NSObject, ObservableObject, CLLocationManagerDeleg
     }
     
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
-        DispatchQueue.main.async {
-            self.heading = newHeading.magneticHeading
-        }
+        self.heading = newHeading.magneticHeading
     }
     
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         if let loc = locations.last {
-            DispatchQueue.main.async {
-                self.userCoordinate = loc.coordinate
-            }
+            self.userCoordinate = loc.coordinate
         }
     }
     
     func startBeepLoop() {
         stopBeepLoop()
         let interval = max(0.18, 1.2 - (Double(max(0, min(currentSINR, 30))) * 0.033))
-        beepTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            guard let self = self, self.isSoundEnabled else { return }
+        beepTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
             AudioServicesPlaySystemSound(1103)
         }
     }
@@ -88,10 +84,6 @@ class CompassAndAudioManager: NSObject, ObservableObject, CLLocationManagerDeleg
     func stopBeepLoop() {
         beepTimer?.invalidate()
         beepTimer = nil
-    }
-    
-    deinit {
-        stopBeepLoop()
     }
 }
 
