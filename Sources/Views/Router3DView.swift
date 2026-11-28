@@ -1,5 +1,4 @@
 import SwiftUI
-import SceneKit
 
 struct Router3DInspectorView: View {
     @EnvironmentObject var appState: AppState
@@ -10,12 +9,19 @@ struct Router3DInspectorView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
+                    // عارض صورة الراوتر الحقيقية من الإنترنت مع تدوير 3D تفاعلي 360°
                     ZStack(alignment: .bottomTrailing) {
-                        RouterSceneKitContainer(router: router, accentHex: appState.selectedTheme.hex)
-                            .frame(height: 320)
-                            .liquidGlass(cornerRadius: 24, accent: appState.selectedTheme.color)
+                        Interactive3DRouterImageView(
+                            imageURL: router.imageURL,
+                            isModified: router.isModified || router.hasFactoryMIMO,
+                            portCount: (router.modType == .mimo4x4) ? 4 : 2,
+                            accent: appState.selectedTheme.color
+                        )
+                        .frame(height: 310)
+                        .frame(maxWidth: .infinity)
+                        .liquidGlass(cornerRadius: 24, accent: appState.selectedTheme.color)
                         
-                        Label("اسحب للتدوير 360°", systemImage: "arrow.triangle.2.circlepath")
+                        Label("اسحب لتحريك الراوتر 3D", systemImage: "arrow.triangle.2.circlepath")
                             .font(.caption.bold())
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -52,7 +58,7 @@ struct Router3DInspectorView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("تعديل الراوتر (مركب منافذ انتينا)")
                                     .font(.headline)
-                                Text("فعّل هذا الخيار لإظهار المنافذ على المجسم 3D وتفعيل فحص الميمو")
+                                Text("فعّل هذا الخيار لإظهار المنافذ الذهبية على مجسم الراوتر وتفعيل فحص الميمو")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -108,79 +114,78 @@ struct Router3DInspectorView: View {
     }
 }
 
-struct RouterSceneKitContainer: UIViewRepresentable {
-    let router: RouterProfile
-    let accentHex: String
+// عارض صور الراوتر الحقيقية من الإنترنت مع تحريك ثلاثي الأبعاد تفاعلي (3D Gyro/Drag)
+struct Interactive3DRouterImageView: View {
+    let imageURL: String
+    let isModified: Bool
+    let portCount: Int
+    let accent: Color
     
-    func makeUIView(context: Context) -> SCNView {
-        let scnView = SCNView()
-        scnView.allowsCameraControl = true
-        scnView.autoenablesDefaultLighting = true
-        scnView.backgroundColor = .clear
-        scnView.scene = buildRouterScene()
-        return scnView
-    }
+    @State private var yaw: Double = 0
+    @State private var pitch: Double = 0
+    @State private var lastDrag: CGSize = .zero
     
-    func updateUIView(_ uiView: SCNView, context: Context) {
-        uiView.scene = buildRouterScene()
-    }
-    
-    private func buildRouterScene() -> SCNScene {
-        let scene = SCNScene()
-        let bodyNode = SCNNode()
-        
-        let geometry: SCNGeometry
-        switch router.brand {
-        case .huawei:
-            let cylinder = SCNCylinder(radius: 0.75, height: 2.3)
-            cylinder.radialSegmentCount = 48
-            geometry = cylinder
-        case .zte:
-            geometry = SCNBox(width: 1.4, height: 2.1, length: 0.65, chamferRadius: 0.18)
-        case .nokia:
-            let cylinder = SCNCylinder(radius: 0.85, height: 2.0)
-            cylinder.radialSegmentCount = 48
-            geometry = cylinder
-        default:
-            geometry = SCNBox(width: 1.5, height: 2.0, length: 0.8, chamferRadius: 0.22)
-        }
-        
-        let bodyMaterial = SCNMaterial()
-        bodyMaterial.diffuse.contents = UIColor(white: 0.94, alpha: 1.0)
-        bodyMaterial.roughness.contents = 0.25
-        bodyMaterial.metalness.contents = 0.1
-        geometry.materials = [bodyMaterial]
-        bodyNode.geometry = geometry
-        
-        let ledBox = SCNBox(width: 0.08, height: 0.65, length: 0.05, chamferRadius: 0.02)
-        let ledMat = SCNMaterial()
-        ledMat.diffuse.contents = UIColor(Color(hex: accentHex))
-        ledMat.emission.contents = UIColor(Color(hex: accentHex))
-        ledBox.materials = [ledMat]
-        let ledNode = SCNNode(geometry: ledBox)
-        ledNode.position = SCNVector3(0, 0.2, 0.74)
-        bodyNode.addChildNode(ledNode)
-        
-        if router.isModified || router.hasFactoryMIMO {
-            let portCount = (router.modType == .mimo4x4) ? 4 : 2
-            let goldMat = SCNMaterial()
-            goldMat.diffuse.contents = UIColor(red: 0.85, green: 0.68, blue: 0.2, alpha: 1.0)
-            goldMat.metalness.contents = 0.9
-            goldMat.roughness.contents = 0.2
+    var body: some View {
+        ZStack {
+            // ظل أرضي ثلاثي الأبعاد تحت الراوتر
+            Ellipse()
+                .fill(accent.opacity(0.18))
+                .frame(width: 150, height: 26)
+                .blur(radius: 8)
+                .offset(y: 105)
             
-            for i in 0..<portCount {
-                let portCyl = SCNCylinder(radius: 0.07, height: 0.25)
-                portCyl.materials = [goldMat]
-                let portNode = SCNNode(geometry: portCyl)
-                portNode.eulerAngles.x = .pi / 2
-                let yOffset = Float(i) * 0.32 - Float(portCount - 1) * 0.16
-                portNode.position = SCNVector3(0, yOffset, -0.78)
-                bodyNode.addChildNode(portNode)
+            AsyncImage(url: URL(string: imageURL)) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 210)
+                        .shadow(color: .black.opacity(0.22), radius: 16, x: CGFloat(yaw * 0.3), y: 14)
+                case .failure(_):
+                    Image(systemName: "wifi.router.fill")
+                        .font(.system(size: 110))
+                        .foregroundStyle(accent.gradient)
+                case .empty:
+                    ProgressView()
+                        .tint(accent)
+                @unknown default:
+                    EmptyView()
+                }
             }
+            .overlay(alignment: .bottom) {
+                // إظهار منافذ الانتينا الذهبية عند التعديل
+                if isModified {
+                    HStack(spacing: 10) {
+                        ForEach(0..<portCount, id: \.self) { idx in
+                            VStack(spacing: 2) {
+                                Circle()
+                                    .fill(Color(hex: "#EAB308"))
+                                    .frame(width: 14, height: 14)
+                                    .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                                Text("ANT\(idx + 1)")
+                                    .font(.system(size: 8, weight: .bold))
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .offset(y: 16)
+                }
+            }
+            .rotation3DEffect(.degrees(yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+            .rotation3DEffect(.degrees(pitch), axis: (x: 1, y: 0, z: 0), perspective: 0.55)
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        yaw = lastDrag.width + Double(value.translation.width) * 0.6
+                        pitch = max(-25, min(25, lastDrag.height - Double(value.translation.height) * 0.4))
+                    }
+                    .onEnded { _ in
+                        lastDrag = CGSize(width: yaw, height: pitch)
+                    }
+            )
         }
-        
-        bodyNode.eulerAngles = SCNVector3(0.15, -0.55, 0)
-        scene.rootNode.addChildNode(bodyNode)
-        return scene
     }
 }
