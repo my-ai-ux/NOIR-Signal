@@ -68,7 +68,6 @@ extension Color {
     }
 }
 
-// تعديل موحد لتأثير الزجاج السائل iOS 27 Liquid Glass
 struct LiquidGlassModifier: ViewModifier {
     var cornerRadius: CGFloat = 24
     var accent: Color = .cyan
