@@ -5,6 +5,7 @@ import CoreLocation
 
 struct ServicesView: View {
     @EnvironmentObject var appState: AppState
+    @StateObject private var networkEngine = RouterNetworkEngine()
     @State private var selectedSpeedProvider: SpeedProvider = .fast
     @State private var showSpeedtestSheet = false
     @State private var showTowersSheet = false
@@ -12,8 +13,6 @@ struct ServicesView: View {
     @State private var showAntennaCompass = false
     @State private var showDevicesSheet = false
     @State private var showFullSettings = false
-    @State private var isScanningBestBand = false
-    @State private var bestBandRecommendation: String?
     
     var body: some View {
         NavigationStack {
@@ -83,13 +82,12 @@ struct ServicesView: View {
                         }
                     }
                     .padding()
-                    .background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .liquidGlass(cornerRadius: 22, accent: appState.selectedTheme.color)
                     
-                    // 3. محرك الترددات وفحص أفضل تردد
+                    // 3. محرك الترددات الذكي والآمن
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Text("الترددات والدمج (Band Lock)")
+                            Text("الترددات والدمج الذكي")
                                 .font(.headline)
                             Spacer()
                             Text(appState.signal.activeBands.joined(separator: " + "))
@@ -101,11 +99,29 @@ struct ServicesView: View {
                                 .clipShape(Capsule())
                         }
                         
+                        if !appState.previousBands.isEmpty {
+                            HStack {
+                                Image(systemName: "clock.arrow.circlepath")
+                                    .foregroundStyle(Color(hex: "#00A8FF"))
+                                Text("التردد السابق: \(appState.previousBands.joined(separator: " + "))")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(Color(hex: "#00A8FF"))
+                                Spacer()
+                                Button("استرجاع") {
+                                    appState.revertToPreviousBands()
+                                }
+                                .font(.caption.bold())
+                            }
+                            .padding(8)
+                            .background(Color(hex: "#00A8FF").opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                        
                         HStack(spacing: 10) {
                             Button {
                                 showBandManager = true
                             } label: {
-                                Label("تغيير / دمج الترددات", systemImage: "slider.horizontal.3")
+                                Label("اختيار يدوي", systemImage: "slider.horizontal.3")
                                     .font(.subheadline.bold())
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
@@ -114,31 +130,63 @@ struct ServicesView: View {
                             }
                             
                             Button {
-                                runBestBandScan()
+                                Task {
+                                    await networkEngine.runSafeComprehensiveBandScan(currentBands: appState.signal.activeBands)
+                                }
                             } label: {
-                                Label(isScanningBestBand ? "جاري الفحص..." : "فحص أفضل تردد", systemImage: "sparkles")
+                                Label(networkEngine.isScanning ? "يفحص الاستقرار..." : "فحص أفضل تردد", systemImage: "shield.checkered")
                                     .font(.subheadline.bold())
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
-                                    .background(appState.selectedTheme.color.opacity(0.2))
+                                    .background(appState.selectedTheme.color.opacity(0.22))
                                     .foregroundStyle(appState.selectedTheme.color)
                                     .clipShape(RoundedRectangle(cornerRadius: 14))
                             }
+                            .disabled(networkEngine.isScanning)
                         }
                         
-                        if let rec = bestBandRecommendation {
-                            Text(rec)
-                                .font(.caption.bold())
-                                .foregroundStyle(.green)
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(.green.opacity(0.12))
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        if networkEngine.isScanning {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ProgressView(value: networkEngine.scanProgress)
+                                    .tint(appState.selectedTheme.color)
+                                Text(networkEngine.scanStatusText)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        
+                        if let best = networkEngine.bestSafeBand {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Image(systemName: "checkmark.seal.fill")
+                                        .foregroundStyle(.green)
+                                    Text("أفضل تردد آمن ومستقر: \(best.bandCombo.joined(separator: " + "))")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(.green)
+                                }
+                                Text("SINR: \(best.sinr) dB • RSRP: \(best.rsrp) dBm • Ping: \(best.pingMs)ms")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                
+                                Button {
+                                    appState.applyNewBands(best.bandCombo)
+                                } label: {
+                                    Text("تطبيق التردد الأفضل بأمان")
+                                        .font(.caption.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .background(Color(hex: "#00A8FF"))
+                                        .foregroundStyle(.white)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                }
+                            }
+                            .padding(12)
+                            .background(.green.opacity(0.1))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
                         }
                     }
                     .padding()
-                    .background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .liquidGlass(cornerRadius: 22, accent: appState.selectedTheme.color, isHighlighted: appState.showBandChangedGlow)
                     
                     // 4. كل إعدادات الراوتر الكاملة
                     VStack(alignment: .leading, spacing: 12) {
@@ -184,14 +232,6 @@ struct ServicesView: View {
             .sheet(isPresented: $showFullSettings) {
                 FullRouterSettingsSheet()
             }
-        }
-    }
-    
-    private func runBestBandScan() {
-        isScanningBestBand = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            isScanningBestBand = false
-            bestBandRecommendation = "أفضل دمج في موقعك الآن: B3 + B1 + N78 (SINR: 24 dB • استجابة 18ms)"
         }
     }
 }
@@ -320,8 +360,7 @@ struct MetricBox: View {
         }
         .frame(maxWidth: .infinity)
         .padding()
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .liquidGlass(cornerRadius: 16, accent: color)
     }
 }
 
@@ -330,7 +369,7 @@ struct BandLockSheet: View {
     @Environment(\.dismiss) var dismiss
     let all4G = ["B1", "B3", "B7", "B8", "B20", "B28", "B38", "B40", "B41"]
     let all5G = ["N1", "N3", "N28", "N41", "N77", "N78"]
-    @State private var selectedBands: Set<String> = ["B1", "B3", "B28", "N78"]
+    @State private var selectedBands: Set<String> = []
     
     var body: some View {
         NavigationStack {
@@ -352,11 +391,14 @@ struct BandLockSheet: View {
                     }
                 }
             }
+            .onAppear {
+                selectedBands = Set(appState.signal.activeBands)
+            }
             .navigationTitle("دمج وتثبيت الترددات")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("تطبيق") {
-                        appState.signal.activeBands = Array(selectedBands).sorted()
+                        appState.applyNewBands(Array(selectedBands))
                         dismiss()
                     }
                     .bold()
@@ -460,8 +502,7 @@ struct ServiceActionCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .liquidGlass(cornerRadius: 18, accent: accent)
         }
     }
 }
@@ -494,8 +535,7 @@ struct SettingsMenuRow: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .liquidGlass(cornerRadius: 16, accent: accent)
         }
     }
 }
