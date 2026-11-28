@@ -68,6 +68,7 @@ jobs:
 
       - name: Build Unsigned IPA
         run: |
+          set -o pipefail
           xcodebuild -project NOIRSignal.xcodeproj \
             -scheme NOIRSignal \
             -configuration Release \
@@ -76,9 +77,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            archive
+            archive | grep -E "error:|ARCHIVE SUCCEEDED|ARCHIVE FAILED" || true
+          test -d build/NOIRSignal.xcarchive/Products/Applications/NOIRSignal.app
           mkdir -p Payload
-          cp -r build/NOIRSignal.xcarchive/Products/Applications/*.app Payload/
+          cp -r build/NOIRSignal.xcarchive/Products/Applications/NOIRSignal.app Payload/
           zip -r NOIRSignal.ipa Payload
 
       - name: Upload NOIRSignal.ipa
