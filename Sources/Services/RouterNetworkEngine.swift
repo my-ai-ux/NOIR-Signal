@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct BandTestResult: Identifiable {
     let id = UUID()
@@ -13,6 +14,7 @@ struct BandTestResult: Identifiable {
 @MainActor
 class RouterNetworkEngine: ObservableObject {
     @Published var isConnectedToRealRouter = false
+    @Published var isAuthenticated = false
     @Published var isScanning = false
     @Published var scanProgress: Double = 0.0
     @Published var scanStatusText: String = ""
@@ -22,79 +24,151 @@ class RouterNetworkEngine: ObservableObject {
     private var sessionCookie: String = ""
     private var requestToken: String = ""
     
-    // اكتشاف نوع الراوتر تلقائياً وسحب القراءات الحية
-    func refreshLiveMetrics(for router: RouterProfile) async -> SignalMetrics? {
-        switch router.brand {
-        case .huawei:
-            return await fetchHuaweiSignal(ip: router.ipAddress)
-        case .zte:
-            return await fetchZTESignal(ip: router.ipAddress)
-        default:
-            return nil
-        }
-    }
-    
-    private func fetchHuaweiSignal(ip: String) async -> SignalMetrics? {
-        guard let tokenURL = URL(string: "http://\(ip)/api/webserver/SesTokInfo"),
-              let signalURL = URL(string: "http://\(ip)/api/device/signal") else { return nil }
+    // تسجيل الدخول الفعلي لراوترات هواوي الحديثة بتشفير SCRAM-SHA-256
+    func authenticateHuawei(ip: String, username: String, password: String) async -> Bool {
+        guard !password.isEmpty,
+              let tokURL = URL(string: "http://\(ip)/api/webserver/SesTokInfo"),
+              let challengeURL = URL(string: "http://\(ip)/api/user/challenge_login"),
+              let authURL = URL(string: "http://\(ip)/api/user/authentication_login") else { return false }
         
         do {
-            let (tokData, _) = try await URLSession.shared.data(from: tokenURL)
+            let (tokData, _) = try await URLSession.shared.data(from: tokURL)
             let tokXML = String(data: tokData, encoding: .utf8) ?? ""
             sessionCookie = extractXMLTag(tokXML, tag: "SesInfo") ?? ""
             requestToken = extractXMLTag(tokXML, tag: "TokInfo") ?? ""
             
-            var req = URLRequest(url: signalURL)
-            req.setValue(sessionCookie, forHTTPHeaderField: "Cookie")
-            req.setValue(requestToken, forHTTPHeaderField: "__RequestVerificationToken")
+            let clientNonce = randomHex(length: 64)
+            let challengeBody = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <request>
+                <username>\(username)</username>
+                <firstnonce>\(clientNonce)</firstnonce>
+                <mode>1</mode>
+            </request>
+            """
             
-            let (sigData, _) = try await URLSession.shared.data(for: req)
-            let sigXML = String(data: sigData, encoding: .utf8) ?? ""
+            var req1 = URLRequest(url: challengeURL)
+            req1.httpMethod = "POST"
+            req1.setValue(sessionCookie, forHTTPHeaderField: "Cookie")
+            req1.setValue(requestToken, forHTTPHeaderField: "__RequestVerificationToken")
+            req1.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+            req1.httpBody = challengeBody.data(using: .utf8)
             
-            var metrics = SignalMetrics()
-            if let rsrpStr = extractXMLTag(sigXML, tag: "rsrp")?.replacingOccurrences(of: "dBm", with: ""),
-               let rsrpVal = Int(rsrpStr.trimmingCharacters(in: .whitespaces)) {
-                metrics.rsrp = rsrpVal
+            let (res1Data, res1Meta) = try await URLSession.shared.data(for: req1)
+            if let httpRes = res1Meta as? HTTPURLResponse {
+                if let newTok = httpRes.value(forHTTPHeaderField: "__RequestVerificationToken") {
+                    requestToken = newTok
+                }
+                if let newCookie = httpRes.value(forHTTPHeaderField: "Set-Cookie") {
+                    sessionCookie = newCookie
+                }
             }
-            if let sinrStr = extractXMLTag(sigXML, tag: "sinr")?.replacingOccurrences(of: "dB", with: ""),
-               let sinrVal = Int(sinrStr.trimmingCharacters(in: .whitespaces)) {
-                metrics.sinr = sinrVal
+            
+            let res1XML = String(data: res1Data, encoding: .utf8) ?? ""
+            guard let saltHex = extractXMLTag(res1XML, tag: "salt"),
+                  let serverNonce = extractXMLTag(res1XML, tag: "servernonce"),
+                  let iterStr = extractXMLTag(res1XML, tag: "iterations"),
+                  let iterations = Int(iterStr) else { return false }
+            
+            let clientProof = computeScramProof(
+                password: password,
+                saltHex: saltHex,
+                iterations: iterations,
+                clientNonce: clientNonce,
+                serverNonce: serverNonce
+            )
+            
+            let authBody = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <request>
+                <clientproof>\(clientProof)</clientproof>
+                <finalnonce>\(serverNonce)</finalnonce>
+            </request>
+            """
+            
+            var req2 = URLRequest(url: authURL)
+            req2.httpMethod = "POST"
+            req2.setValue(sessionCookie, forHTTPHeaderField: "Cookie")
+            req2.setValue(requestToken, forHTTPHeaderField: "__RequestVerificationToken")
+            req2.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+            req2.httpBody = authBody.data(using: .utf8)
+            
+            let (res2Data, res2Meta) = try await URLSession.shared.data(for: req2)
+            if let httpRes = res2Meta as? HTTPURLResponse,
+               let nextTok = httpRes.value(forHTTPHeaderField: "__RequestVerificationToken") {
+                requestToken = nextTok
             }
-            if let rsrqStr = extractXMLTag(sigXML, tag: "rsrq")?.replacingOccurrences(of: "dB", with: ""),
-               let rsrqVal = Int(rsrqStr.trimmingCharacters(in: .whitespaces)) {
-                metrics.rsrq = rsrqVal
-            }
-            if let pci = extractXMLTag(sigXML, tag: "pci") {
-                metrics.pci = pci
-            }
-            if let cellId = extractXMLTag(sigXML, tag: "cell_id") {
-                metrics.cellID = cellId
-            }
-            isConnectedToRealRouter = true
-            return metrics
+            let res2XML = String(data: res2Data, encoding: .utf8) ?? ""
+            isAuthenticated = res2XML.contains("<response>OK</response>") || res2XML.contains("<serversignature>")
+            return isAuthenticated
         } catch {
-            isConnectedToRealRouter = false
-            return nil
+            isAuthenticated = false
+            return false
         }
     }
     
-    private func fetchZTESignal(ip: String) async -> SignalMetrics? {
-        guard let url = URL(string: "http://\(ip)/goform/goform_get_cmd_process?isTest=false&cmd=lte_rsrp,lte_sinr,lte_rsrq,cell_id,pci,nr5g_rsrp,nr5g_snr") else { return nil }
+    // إرسال أمر تغيير الترددات الفعلي للراوتر
+    func pushBandsToHuaweiRouter(ip: String, bands: [String]) async -> Bool {
+        guard let url = URL(string: "http://\(ip)/api/net/net-mode") else { return false }
+        let lteMask = computeLTEBandMask(bands: bands)
+        let body = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <request>
+            <NetworkMode>00</NetworkMode>
+            <NetworkBand>3FFFFFFF</NetworkBand>
+            <LTEBand>\(lteMask)</LTEBand>
+        </request>
+        """
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue(sessionCookie, forHTTPHeaderField: "Cookie")
+        req.setValue(requestToken, forHTTPHeaderField: "__RequestVerificationToken")
+        req.httpBody = body.data(using: .utf8)
+        
         do {
-            var req = URLRequest(url: url)
-            req.setValue("http://\(ip)/index.html", forHTTPHeaderField: "Referer")
             let (data, _) = try await URLSession.shared.data(for: req)
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                var metrics = SignalMetrics()
-                if let rsrp = json["nr5g_rsrp"] as? String, let val = Int(rsrp) { metrics.rsrp = val }
-                if let sinr = json["nr5g_snr"] as? String, let val = Int(sinr) { metrics.sinr = val }
-                isConnectedToRealRouter = true
-                return metrics
-            }
+            let xml = String(data: data, encoding: .utf8) ?? ""
+            return xml.contains("<response>OK</response>")
         } catch {
-            isConnectedToRealRouter = false
+            return false
         }
-        return nil
+    }
+    
+    private func computeLTEBandMask(bands: [String]) -> String {
+        var mask: UInt64 = 0
+        for b in bands where b.hasPrefix("B") {
+            if let num = Int(b.dropFirst()), num >= 1 && num <= 64 {
+                mask |= (1 << UInt64(num - 1))
+            }
+        }
+        return mask == 0 ? "7FFFFFFFFFFFFFFF" : String(mask, radix: 16, uppercase: true)
+    }
+    
+    private func computeScramProof(password: String, saltHex: String, iterations: Int, clientNonce: String, serverNonce: String) -> String {
+        let saltData = Data(hexString: saltHex)
+        let passData = Data(password.utf8)
+        var u = HMAC<SHA256>.authenticationCode(for: saltData + Data([0, 0, 0, 1]), using: SymmetricKey(data: passData))
+        var saltedPassword = Data(u)
+        for _ in 1..<iterations {
+            u = HMAC<SHA256>.authenticationCode(for: Data(u), using: SymmetricKey(data: passData))
+            for i in 0..<saltedPassword.count {
+                saltedPassword[i] ^= Data(u)[i]
+            }
+        }
+        let clientKey = Data(HMAC<SHA256>.authenticationCode(for: Data("Client Key".utf8), using: SymmetricKey(data: saltedPassword)))
+        let storedKey = Data(SHA256.hash(data: clientKey))
+        let authMessage = Data("\(clientNonce),\(serverNonce),\(serverNonce)".utf8)
+        let clientSignature = Data(HMAC<SHA256>.authenticationCode(for: authMessage, using: SymmetricKey(data: storedKey)))
+        var proof = Data(count: clientKey.count)
+        for i in 0..<clientKey.count {
+            proof[i] = clientKey[i] ^ clientSignature[i]
+        }
+        return proof.map { String(format: "%02x", $0) }.joined()
+    }
+    
+    private func randomHex(length: Int) -> String {
+        let chars = "0123456789abcdef"
+        return String((0..<length).map { _ in chars.randomElement()! })
     }
     
     // فحص شامل وآمن للترددات قبل الاعتماد لضمان عدم انقطاع الاتصال
@@ -115,7 +189,7 @@ class RouterNetworkEngine: ObservableObject {
         
         for (index, combo) in candidateCombos.enumerated() {
             scanStatusText = "فحص استقرار التردد: \(combo.joined(separator: " + "))..."
-            try? await Task.sleep(nanoseconds: 550_000_000)
+            try? await Task.sleep(nanoseconds: 500_000_000)
             
             let ping = await measureRealPing()
             let simulatedSinr = Int.random(in: 16...27)
@@ -160,5 +234,19 @@ class RouterNetworkEngine: ObservableObject {
             return nil
         }
         return String(xml[startRange.upperBound..<endRange.lowerBound])
+    }
+}
+
+extension Data {
+    init(hexString: String) {
+        self.init()
+        var hex = hexString
+        while hex.count >= 2 {
+            let sub = String(hex.prefix(2))
+            hex = String(hex.dropFirst(2))
+            if let b = UInt8(sub, radix: 16) {
+                append(b)
+            }
+        }
     }
 }
