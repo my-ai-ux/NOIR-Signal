@@ -86,7 +86,7 @@ jobs:
       - name: Package IPA for ESign
         run: |
           mkdir -p Payload
-          cp -r build/NOIRSignal.xcarchive/Products/Applications/NOIRSignal.app Payload/
+          cp -r build/NOIRSignal.xcarchive/Products/Applications/*.app Payload/
           zip -r NOIRSignal.ipa Payload
 
       - name: Upload IPA Artifact
