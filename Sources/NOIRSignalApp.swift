@@ -16,15 +16,15 @@ struct NOIRSignalApp: App {
 
 enum AppearanceMode: String, CaseIterable, Identifiable {
     case system = "تلقائي"
-    case dark = "داكن"
     case light = "فاتح"
+    case dark = "داكن"
     
     var id: String { rawValue }
     var colorScheme: ColorScheme? {
         switch self {
         case .system: return nil
-        case .dark: return .dark
         case .light: return .light
+        case .dark: return .dark
         }
     }
 }
@@ -68,33 +68,51 @@ extension Color {
     }
 }
 
-struct LiquidGlassModifier: ViewModifier {
+// تأثير الزجاج السائل (Liquid Glass) لكامل بطاقات التطبيق
+struct LiquidGlassCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 24
     var accent: Color = .cyan
     var isHighlighted: Bool = false
     
     func body(content: Content) -> some View {
         content
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        .white.opacity(0.45),
+                                        accent.opacity(isHighlighted ? 0.12 : 0.03),
+                                        .white.opacity(0.15)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    )
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(
                         LinearGradient(
                             colors: isHighlighted
-                                ? [Color(hex: "#00A8FF"), Color(hex: "#00D2FF").opacity(0.6), Color(hex: "#00A8FF")]
-                                : [.white.opacity(0.42), .white.opacity(0.08), accent.opacity(0.28)],
+                                ? [accent, .white.opacity(0.85), accent.opacity(0.6)]
+                                : [.white.opacity(0.85), .black.opacity(0.06), .white.opacity(0.45)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: isHighlighted ? 2.2 : 1
+                        lineWidth: isHighlighted ? 1.8 : 1.1
                     )
             )
-            .shadow(color: isHighlighted ? Color(hex: "#00A8FF").opacity(0.35) : .black.opacity(0.14), radius: 14, y: 6)
+            .shadow(color: isHighlighted ? accent.opacity(0.22) : .black.opacity(0.08), radius: 14, x: 0, y: 6)
     }
 }
 
 extension View {
     func liquidGlass(cornerRadius: CGFloat = 24, accent: Color = .cyan, isHighlighted: Bool = false) -> some View {
-        modifier(LiquidGlassModifier(cornerRadius: cornerRadius, accent: accent, isHighlighted: isHighlighted))
+        modifier(LiquidGlassCardModifier(cornerRadius: cornerRadius, accent: accent, isHighlighted: isHighlighted))
     }
 }
