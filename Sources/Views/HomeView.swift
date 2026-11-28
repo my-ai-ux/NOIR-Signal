@@ -33,10 +33,20 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 22) {
-                    // 1. بطاقة الاستهلاك العلوي + خط طويل حسب الاستهلاك
-                    ConsumptionHeaderCard(router: appState.activeRouter)
+                    // 1. بطاقة الاستهلاك القابلة للسحب يمين/يسار (تتزامن تلقائياً مع قسم الراوترات تحتها)
+                    VStack(spacing: 8) {
+                        TabView(selection: $appState.activeRouterIndex.animation(.spring(response: 0.4, dampingFraction: 0.8))) {
+                            ForEach(appState.routers.indices, id: \.self) { idx in
+                                ConsumptionHeaderCard(router: appState.routers[idx])
+                                    .padding(.horizontal, 2)
+                                    .tag(idx)
+                            }
+                        }
+                        .tabViewStyle(.page(indexDisplayMode: .automatic))
+                        .frame(height: 192)
+                    }
                     
-                    // 2. قسم الراوترات (اضغط على أي راوتر لفتح إعداداته الخاصة + تحريك 3D)
+                    // 2. قسم الراوترات (يتحرك تلقائياً عند سحب بطاقة الاستهلاك فوق، ويفتح إعدادات الراوتر عند الضغط)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("الراوترات")
@@ -51,18 +61,28 @@ struct HomeView: View {
                             }
                         }
                         
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 14) {
-                                ForEach(appState.routers.indices, id: \.self) { idx in
-                                    RouterCardItem(
-                                        router: appState.routers[idx],
-                                        isSelected: idx == appState.activeRouterIndex,
-                                        accent: appState.selectedTheme.color,
-                                        onTapRouter: {
-                                            appState.activeRouterIndex = idx
-                                            selectedRouterForSettings = idx
-                                        }
-                                    )
+                        ScrollViewReader { proxy in
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 14) {
+                                    ForEach(appState.routers.indices, id: \.self) { idx in
+                                        RouterCardItem(
+                                            router: appState.routers[idx],
+                                            isSelected: idx == appState.activeRouterIndex,
+                                            accent: appState.selectedTheme.color,
+                                            onTapRouter: {
+                                                withAnimation {
+                                                    appState.activeRouterIndex = idx
+                                                }
+                                                selectedRouterForSettings = idx
+                                            }
+                                        )
+                                        .id(idx)
+                                    }
+                                }
+                            }
+                            .onChange(of: appState.activeRouterIndex) { _, newIndex in
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                                    proxy.scrollTo(newIndex, anchor: .center)
                                 }
                             }
                         }
@@ -82,7 +102,7 @@ struct HomeView: View {
                         }
                         
                         if favoriteItems.isEmpty {
-                            Text("لا توجد خدمات في المفضلة بعد.")
+                            Text("لا توجد خدمات في المفضلة حالياً.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .padding()
@@ -146,7 +166,7 @@ struct HomeView: View {
                                             .font(.subheadline.bold())
                                             .foregroundStyle(.primary)
                                         Spacer()
-                                        Text("\(entry.count) مرة")
+                                        Text("\(entry.count) مرات")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                         Image(systemName: "chevron.left")
@@ -160,7 +180,7 @@ struct HomeView: View {
                         }
                     }
                     
-                    // 5. الأكثر تعديلاً
+                    // 5. آخر التعديلات
                     VStack(alignment: .leading, spacing: 12) {
                         Text("الأكثر تعديلاً")
                             .font(.title3.bold())
@@ -190,13 +210,15 @@ struct HomeView: View {
                     }
                 }
                 .padding()
+                .padding(.bottom, 88)
             }
+            .scrollContentBackground(.hidden)
             .navigationTitle("NOIR Signal")
             .task {
                 if let updated = await liveEngine.autoDiscoverAndFetch(router: appState.activeRouter) {
                     appState.signal = updated
                     appState.isRouterLiveConnected = true
-                    appState.routerConnectionStatus = "متصل فعلياً بالراوتر"
+                    appState.routerConnectionStatus = "متصل بالراوتر"
                 }
             }
             .onReceive(liveTimer) { _ in
@@ -204,7 +226,7 @@ struct HomeView: View {
                     if let updated = await liveEngine.autoDiscoverAndFetch(router: appState.activeRouter) {
                         appState.signal = updated
                         appState.isRouterLiveConnected = true
-                        appState.routerConnectionStatus = "متصل فعلياً بالراوتر"
+                        appState.routerConnectionStatus = "متصل بالراوتر"
                     }
                 }
             }
@@ -278,17 +300,17 @@ struct ConsumptionHeaderCard: View {
             
             HStack(alignment: .firstTextBaseline) {
                 Text(String(format: "%.1f", router.consumedGB))
-                    .font(.system(size: 42, weight: .heavy, design: .rounded))
-                Text("GB مستهلكة")
-                    .font(.headline)
+                    .font(.system(size: 40, weight: .heavy, design: .rounded))
+                Text("جيجابايت مستهلكة")
+                    .font(.subheadline.bold())
                     .foregroundStyle(.secondary)
             }
             
             HStack(spacing: 6) {
                 Circle()
-                    .fill(appState.isRouterLiveConnected ? .green : .orange)
+                    .fill(router.isConnected ? .green : .orange)
                     .frame(width: 7, height: 7)
-                Text("المصدر: \(router.name) (\(router.model)) • المتبقي \(String(format: "%.1f", max(router.quotaGB - router.consumedGB, 0))) GB")
+                Text("\(router.name) (\(router.model)) • المتبقي \(String(format: "%.1f", max(router.quotaGB - router.consumedGB, 0))) GB")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -298,18 +320,18 @@ struct ConsumptionHeaderCard: View {
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.secondary.opacity(0.2))
-                        .frame(height: 12)
+                        .frame(height: 11)
                     
                     Capsule()
                         .fill(appState.currentCarrierColor.gradient)
-                        .frame(width: geo.size.width * progress, height: 12)
+                        .frame(width: geo.size.width * progress, height: 11)
                         .animation(.spring(response: 0.5), value: progress)
                 }
             }
-            .frame(height: 12)
-            .padding(.top, 4)
+            .frame(height: 11)
+            .padding(.top, 2)
         }
-        .padding(18)
+        .padding(16)
         .liquidGlass(cornerRadius: 24, accent: appState.currentCarrierColor)
     }
 }
@@ -386,7 +408,7 @@ struct SpecificRouterSettingsSheet: View {
                         .frame(height: 240)
                         .frame(maxWidth: .infinity)
                         
-                        Label("اسحب لتحريك 3D", systemImage: "arrow.triangle.2.circlepath")
+                        Label("اسحب للتحريك 3D", systemImage: "arrow.triangle.2.circlepath")
                             .font(.caption2.bold())
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -394,31 +416,31 @@ struct SpecificRouterSettingsSheet: View {
                     }
                 }
                 
-                Section("هوية واتصال الراوتر") {
+                Section("بيانات الدخول والاتصال") {
                     TextField("الاسم المخصص", text: $router.name)
                     TextField("عنوان IP", text: $router.ipAddress)
                     TextField("اسم المستخدم", text: $router.username)
-                    SecureField("كلمة مرور الدخول", text: $router.password)
+                    SecureField("كلمة المرور", text: $router.password)
                 }
                 
-                Section("إعدادات الواي فاي الخاصة بهذا الراوتر") {
-                    TextField("اسم شبكة الواي فاي", text: $router.wifiName)
-                    TextField("كلمة مرور الواي فاي", text: $router.wifiPassword)
+                Section("إعدادات الشبكة اللاسلكية (Wi-Fi)") {
+                    TextField("اسم الشبكة", text: $router.wifiName)
+                    TextField("كلمة مرور الشبكة", text: $router.wifiPassword)
                 }
                 
                 Section("الشبكة وتثبيت البرج") {
-                    Picker("وضع الشبكة", selection: $router.networkMode) {
-                        Text("5G + 4G Auto").tag("5G + 4G Auto")
-                        Text("5G Only").tag("5G Only")
-                        Text("4G Only").tag("4G Only")
+                    Picker("نمط الاتصال", selection: $router.networkMode) {
+                        Text("تلقائي (5G + 4G)").tag("5G + 4G Auto")
+                        Text("الجيل الخامس فقط (5G)").tag("5G Only")
+                        Text("الجيل الرابع فقط (4G)").tag("4G Only")
                     }
-                    TextField("تثبيت السيكتور (PCI Lock)", text: $router.lockedPCI)
+                    TextField("تثبيت البرج (PCI Lock)", text: $router.lockedPCI)
                         .keyboardType(.numberPad)
-                    TextField("DNS مخصص", text: $router.dnsServer)
+                    TextField("خادم DNS", text: $router.dnsServer)
                 }
                 
-                Section("حالة انتينا MIMO والتعديل") {
-                    Toggle("الراوتر معدل (مركب منافذ انتينا)", isOn: $router.isModified)
+                Section("تعديل منافذ الانتينا (MIMO)") {
+                    Toggle("الراوتر معدل بمنافذ خارجية", isOn: $router.isModified)
                     if router.isModified {
                         Picker("نوع التعديل", selection: $router.modType) {
                             Text("2x2 MIMO").tag(AntennaModType.mimo2x2)
@@ -433,18 +455,18 @@ struct SpecificRouterSettingsSheet: View {
                 }
                 
                 Section {
-                    Button("إعادة تشغيل هذا الراوتر", role: .destructive) {
+                    Button("إعادة تشغيل الراوتر", role: .destructive) {
                         showRebootAlert = true
                     }
                 }
             }
             .navigationTitle("إعدادات \(router.name)")
             .navigationBarTitleDisplayMode(.inline)
-            .alert("إعادة تشغيل الراوتر", isPresented: $showRebootAlert) {
+            .alert("إعادة التشغيل", isPresented: $showRebootAlert) {
                 Button("إلغاء", role: .cancel) {}
                 Button("تأكيد", role: .destructive) {}
             } message: {
-                Text("سيتم إعادة تشغيل \(router.name) الآن.")
+                Text("هل تريد إعادة تشغيل \(router.name)؟")
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -466,8 +488,8 @@ struct ThemePickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("المظهر") {
-                    Picker("الوضع", selection: $appState.appearanceMode) {
+                Section("نمط العرض") {
+                    Picker("المظهر", selection: $appState.appearanceMode) {
                         ForEach(AppearanceMode.allCases) { mode in
                             Text(mode.rawValue).tag(mode)
                         }
@@ -500,7 +522,7 @@ struct ThemePickerSheet: View {
                     .padding(.vertical, 8)
                 }
             }
-            .navigationTitle("تخصيص المظهر")
+            .navigationTitle("المظهر والألوان")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("تم") { dismiss() }
@@ -528,8 +550,8 @@ struct AddRouterSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("بيانات الراوتر (التطبيق يجلب صورته تلقائياً)") {
-                    TextField("اسم مخصص (مثلاً: راوتر الصالة)", text: $name)
+                Section("بيانات الراوتر") {
+                    TextField("الاسم المخصص (مثال: راوتر المنزل)", text: $name)
                     Picker("الشركة المصنعة", selection: $brand) {
                         ForEach(RouterBrand.allCases, id: \.self) { b in
                             Text(b.rawValue).tag(b)
@@ -547,13 +569,13 @@ struct AddRouterSheet: View {
                         .keyboardType(.decimalPad)
                 }
                 
-                Section("تسجيل الدخول للتحكم الكامل") {
+                Section("بيانات الدخول") {
                     TextField("اسم المستخدم", text: $username)
-                    SecureField("كلمة مرور الراوتر", text: $password)
+                    SecureField("كلمة المرور", text: $password)
                 }
                 
-                Section("انتينا MIMO والتعديل") {
-                    Toggle("الراوتر معدل (مركب منافذ انتينا)", isOn: $isModified)
+                Section("تعديل الانتينا (MIMO)") {
+                    Toggle("الراوتر معدل بمنافذ خارجية", isOn: $isModified)
                     if isModified {
                         Picker("نوع التعديل", selection: $modType) {
                             Text("2x2 MIMO").tag(AntennaModType.mimo2x2)
