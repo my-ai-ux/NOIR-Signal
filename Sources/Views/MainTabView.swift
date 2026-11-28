@@ -1,0 +1,83 @@
+import SwiftUI
+
+struct MainTabView: View {
+    @EnvironmentObject var appState: AppState
+    
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            TabView(selection: $appState.selectedTab) {
+                HomeView()
+                    .tag(0)
+                ServicesView()
+                    .tag(1)
+                ForumPlaceholderView()
+                    .tag(2)
+            }
+            .toolbar(.hidden, for: .tabBar)
+            
+            // شريط التنقل السفلي بتصميم الزجاج السائل (Liquid Glass)
+            LiquidGlassTabBar(selectedTab: $appState.selectedTab, accent: appState.selectedTheme.color)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 8)
+        }
+    }
+}
+
+struct LiquidGlassTabBar: View {
+    @Binding var selectedTab: Int
+    let accent: Color
+    
+    let items: [(icon: String, title: String)] = [
+        ("house.fill", "الرئيسية"),
+        ("slider.horizontal.3", "الخدمات"),
+        ("bubble.left.and.bubble.right.fill", "المنتدى")
+    ]
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<items.count, id: \.self) { index in
+                let isSelected = selectedTab == index
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                        selectedTab = index
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: items[index].icon)
+                            .font(.system(size: 17, weight: .semibold))
+                        if isSelected {
+                            Text(items[index].title)
+                                .font(.subheadline.bold())
+                        }
+                    }
+                    .foregroundStyle(isSelected ? .white : .primary)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, isSelected ? 20 : 16)
+                    .background(
+                        Group {
+                            if isSelected {
+                                Capsule().fill(accent.gradient)
+                            } else {
+                                Capsule().fill(Color.clear)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        .padding(6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(
+                    LinearGradient(
+                        colors: [.white.opacity(0.45), .white.opacity(0.1), accent.opacity(0.35)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+        )
+        .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
+    }
+}
