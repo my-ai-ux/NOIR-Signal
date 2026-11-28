@@ -2,18 +2,21 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject var appState: AppState
+    @StateObject private var liveEngine = RouterNetworkEngine()
     @State private var inspectRouterIndex: Int?
     @State private var showThemeSheet = false
     @State private var showAddRouterSheet = false
+    
+    let liveTimer = Timer.publish(every: 3.0, on: .main, in: .common).autoconnect()
     
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    // 1. بطاقة الاستهلاك العلوي أول شيء في الصفحة + خط طويل حسب الاستهلاك
-                    ConsumptionHeaderCard(router: appState.activeRouter, accent: appState.selectedTheme.color)
+                    // 1. بطاقة الاستهلاك العلوي أول شيء في الصفحة + لون الشبكة والتابع
+                    ConsumptionHeaderCard(router: appState.activeRouter)
                     
-                    // 2. قسم الراوترات (صورة 3D + اسم الراوتر + زر إضافة راوتر جديد)
+                    // 2. قسم الراوترات (صورة 3D + اسم الراوتر + زر إضافة راوتر)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("الراوترات")
@@ -57,7 +60,7 @@ struct HomeView: View {
                                 appState.recordServiceUsage("compass")
                                 appState.selectedTab = 1
                             }
-                            QuickServiceTile(title: "الأبراج القريبة", subtitle: "5G / 4G + AR", icon: "dot.radiowaves.left.and.right", accent: appState.selectedTheme.color) {
+                            QuickServiceTile(title: "الأبراج والشبكات", subtitle: "STC • موبايلي • زين", icon: "dot.radiowaves.left.and.right", accent: appState.selectedTheme.color) {
                                 appState.recordServiceUsage("towers")
                                 appState.selectedTab = 1
                             }
@@ -87,6 +90,13 @@ struct HomeView: View {
                 .padding(.bottom, 85)
             }
             .navigationTitle("NOIR Signal")
+            .onReceive(liveTimer) { _ in
+                Task {
+                    if let updated = await liveEngine.autoDiscoverAndFetch(router: appState.activeRouter) {
+                        appState.signal = updated
+                    }
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -117,27 +127,49 @@ struct IndexedRouter: Identifiable { let id: Int }
 
 struct ConsumptionHeaderCard: View {
     let router: RouterProfile
-    let accent: Color
+    @EnvironmentObject var appState: AppState
     
     var progress: Double {
         min(max(router.consumedGB / max(router.quotaGB, 1), 0), 1.0)
     }
     
+    var carrierBadgeText: String {
+        let info = appState.signal.carrierInfo
+        if let sub = info.subName {
+            return "\(info.group.rawValue) • \(sub)"
+        }
+        return info.group.rawValue
+    }
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                HStack(spacing: 6) {
+                    SignalBarsIcon(bars: 4, color: appState.currentCarrierColor)
+                    Text(carrierBadgeText)
+                        .font(.caption.bold())
+                        .foregroundStyle(appState.currentCarrierColor)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(appState.currentCarrierColor.opacity(0.16))
+                .clipShape(Capsule())
+                
+                Spacer()
+                
+                Text("\(Int(progress * 100))%")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(appState.currentCarrierColor)
+            }
+            
             HStack(alignment: .firstTextBaseline) {
                 Text(String(format: "%.1f", router.consumedGB))
                     .font(.system(size: 42, weight: .heavy, design: .rounded))
                 Text("GB مستهلكة")
                     .font(.headline)
                     .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(Int(progress * 100))%")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(accent)
             }
             
-            // اسم الراوتر المستهلك منه بخط صغير تحت الاستهلاك مباشرة
             HStack(spacing: 6) {
                 Circle()
                     .fill(router.isConnected ? .green : .orange)
@@ -148,7 +180,6 @@ struct ConsumptionHeaderCard: View {
                     .lineLimit(1)
             }
             
-            // خط طويل يمتد حسب الاستهلاك
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
@@ -156,7 +187,7 @@ struct ConsumptionHeaderCard: View {
                         .frame(height: 12)
                     
                     Capsule()
-                        .fill(accent.gradient)
+                        .fill(appState.currentCarrierColor.gradient)
                         .frame(width: geo.size.width * progress, height: 12)
                         .animation(.spring(response: 0.5), value: progress)
                 }
@@ -165,7 +196,7 @@ struct ConsumptionHeaderCard: View {
             .padding(.top, 4)
         }
         .padding(18)
-        .liquidGlass(cornerRadius: 24, accent: accent)
+        .liquidGlass(cornerRadius: 24, accent: appState.currentCarrierColor)
     }
 }
 
@@ -339,8 +370,8 @@ struct AddRouterSheet: View {
     @Environment(\.dismiss) var dismiss
     
     @State private var name = ""
-    @State private var model = "Huawei 5G CPE 5 Ultra (H168-383)"
-    @State private var brand: RouterBrand = .huawei
+    @State private var model = ""
+    @State private var brand: RouterBrand = .autoDetect
     @State private var ipAddress = "192.168.8.1"
     @State private var username = "admin"
     @State private var password = ""
@@ -353,16 +384,20 @@ struct AddRouterSheet: View {
         NavigationStack {
             Form {
                 Section("بيانات الراوتر") {
-                    TextField("اسم مخصص (مثلاً: راوتر السطح)", text: $name)
+                    TextField("اسم مخصص (مثلاً: راوتر الصالة)", text: $name)
                     Picker("الشركة المصنعة", selection: $brand) {
                         ForEach(RouterBrand.allCases, id: \.self) { b in
                             Text(b.rawValue).tag(b)
                         }
                     }
                     .onChange(of: brand) { _, newBrand in
-                        ipAddress = (newBrand == .zte) ? "192.168.0.1" : "192.168.8.1"
+                        switch newBrand {
+                        case .zte: ipAddress = "192.168.0.1"
+                        case .nokia, .tplink, .asus: ipAddress = "192.168.1.1"
+                        default: ipAddress = "192.168.8.1"
+                        }
                     }
-                    TextField("الموديل", text: $model)
+                    TextField("موديل الراوتر (اختياري)", text: $model)
                     TextField("عنوان IP", text: $ipAddress)
                         .keyboardType(.decimalPad)
                 }
@@ -395,9 +430,10 @@ struct AddRouterSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("حفظ") {
+                        let finalModel = model.isEmpty ? brand.rawValue : model
                         let newRouter = RouterProfile(
-                            name: name.isEmpty ? model : name,
-                            model: model,
+                            name: name.isEmpty ? finalModel : name,
+                            model: finalModel,
                             brand: brand,
                             ipAddress: ipAddress,
                             username: username,
