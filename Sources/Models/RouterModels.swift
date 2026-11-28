@@ -36,7 +36,7 @@ struct RouterProfile: Identifiable, Codable {
     // إعدادات التعديل المخصصة للمستخدم
     var isModified: Bool = false
     var modType: AntennaModType = .none
-    var connectorType: ConnectorType = .sma
+    var connectorType: ConnectorType = .ts9
     var modSupportedBands: String = "4G + 5G (N78 / N41)"
     
     // بيانات الاستهلاك والاتصال
@@ -73,6 +73,10 @@ class AppState: ObservableObject {
     @Published var appearanceMode: AppearanceMode = .dark
     @Published var selectedTab: Int = 0
     
+    // سجل التردد السابق + تفعيل التوهج الأزرق على حواف الشاشة
+    @Published var previousBands: [String] = []
+    @Published var showBandChangedGlow: Bool = false
+    
     @Published var routers: [RouterProfile] = [
         RouterProfile(
             name: "راوتر البيت الرئيسي",
@@ -82,17 +86,17 @@ class AppState: ObservableObject {
             username: "admin",
             password: "",
             hasFactoryMIMO: false,
-            factoryPortNote: "لا يحتوي على منافذ خارجية من المصنع (يقبل التعديل إلى 4x4 MIMO)",
+            factoryPortNote: "معدل بوصلات TS9 + صحن ميمو 90cm خارجي",
             isModified: true,
             modType: .mimo4x4,
-            connectorType: .sma,
+            connectorType: .ts9,
             consumedGB: 184.6,
             quotaGB: 500.0,
             connectedDevicesCount: 9,
             isConnected: true
         ),
         RouterProfile(
-            name: "راوتر الاستراحة",
+            name: "راوتر ZTE 5G",
             model: "ZTE MC888 5G",
             brand: .zte,
             ipAddress: "192.168.0.1",
@@ -106,8 +110,8 @@ class AppState: ObservableObject {
             isConnected: false
         ),
         RouterProfile(
-            name: "راوتر متنقل",
-            model: "Huawei 5G CPE Pro 2 (H122-373)",
+            name: "راوتر Brovi 5G",
+            model: "Brovi 5G CPE Pro 5 (H158-381)",
             brand: .huawei,
             ipAddress: "192.168.8.1",
             username: "admin",
@@ -142,5 +146,25 @@ class AppState: ObservableObject {
     
     func recordServiceUsage(_ id: String) {
         serviceUsageCount[id, default: 0] += 1
+    }
+    
+    func applyNewBands(_ newBands: [String]) {
+        let sortedNew = newBands.sorted()
+        guard !sortedNew.isEmpty, sortedNew != signal.activeBands else { return }
+        previousBands = signal.activeBands
+        signal.activeBands = sortedNew
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+            showBandChangedGlow = true
+        }
+    }
+    
+    func revertToPreviousBands() {
+        guard !previousBands.isEmpty else { return }
+        let current = signal.activeBands
+        signal.activeBands = previousBands
+        previousBands = current
+        withAnimation(.spring()) {
+            showBandChangedGlow = false
+        }
     }
 }
