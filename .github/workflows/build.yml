@@ -4,7 +4,7 @@ on: [push]
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
@@ -17,23 +17,22 @@ jobs:
           let image = NSImage(size: size)
           image.lockFocus()
           
-          NSColor(red: 10/255, green: 14/255, blue: 24/255, alpha: 1).setFill()
+          NSColor(red: 12/255, green: 12/255, blue: 14/255, alpha: 1).setFill()
           NSRect(origin: .zero, size: size).fill()
           
-          let cyan = NSColor(red: 0, green: 210/255, blue: 1, alpha: 1)
-          cyan.setStroke()
-          for (r, w): (CGFloat, CGFloat) in [(400, 18), (280, 14), (160, 12)] {
+          NSColor.white.setStroke()
+          for (r, w): (CGFloat, CGFloat) in [(390, 18), (270, 14), (150, 12)] {
               let path = NSBezierPath(ovalIn: NSRect(x: 512 - r, y: 512 - r, width: r * 2, height: r * 2))
               path.lineWidth = w
               path.stroke()
           }
           
-          cyan.setFill()
+          NSColor.white.setFill()
           let arrow = NSBezierPath()
-          arrow.move(to: NSPoint(x: 512, y: 844))
-          arrow.line(to: NSPoint(x: 450, y: 464))
-          arrow.line(to: NSPoint(x: 512, y: 534))
-          arrow.line(to: NSPoint(x: 574, y: 464))
+          arrow.move(to: NSPoint(x: 512, y: 830))
+          arrow.line(to: NSPoint(x: 455, y: 470))
+          arrow.line(to: NSPoint(x: 512, y: 535))
+          arrow.line(to: NSPoint(x: 569, y: 470))
           arrow.close()
           arrow.fill()
           
